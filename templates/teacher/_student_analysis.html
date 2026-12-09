@@ -1,0 +1,65 @@
+<form method="get" class="pd-filters" id="teacher-analysis-filters" data-teacher-filters>
+    <input type="hidden" name="panel" value="analysis">
+    <label>Academic Year
+        <select name="year"{% if not years %} disabled{% endif %}>
+            {% for option in years %}
+                <option value="{{ option.id }}"{% if option.id|stringformat:"s" == year %} selected{% endif %}>{{ option.name }}</option>
+            {% empty %}
+                <option>No academic years</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Class
+        <select name="cls"{% if not classes %} disabled{% endif %}>
+            {% for option in classes %}
+                <option value="{{ option }}"{% if option == selected_class %} selected{% endif %}>{{ option }}</option>
+            {% empty %}
+                <option>No classes</option>
+            {% endfor %}
+        </select>
+    </label>
+    {% if streams %}
+        <label>Stream
+            <select name="stream">
+                <option value="">All streams</option>
+                {% for option in streams %}
+                    <option value="{{ option }}"{% if option == stream %} selected{% endif %}>{{ option }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    {% endif %}
+    <label>Division
+        <select name="div"{% if not division_options %} disabled{% endif %}>
+            <option value="">All divisions</option>
+            {% for id, name in division_options %}
+                <option value="{{ id }}"{% if id == selected_division %} selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Subject
+        <select name="subject"{% if not subjects %} disabled{% endif %}>
+            {% for option in subjects %}
+                <option value="{{ option }}"{% if option == subject %} selected{% endif %}>{{ option }}</option>
+            {% empty %}
+                <option>No subjects</option>
+            {% endfor %}
+        </select>
+    </label>
+    <noscript><button type="submit" class="pd-btn">Apply filters</button></noscript>
+</form>
+
+{% if charts %}
+    <div class="teacher-division-chart">
+        {% include "principal/_charts.html" %}
+    </div>
+{% else %}
+    <p class="pd-card pd-empty">No marks are available for this selection.</p>
+{% endif %}
+
+{% if subject %}
+    {% comment %} <p class="pd-muted">Rankings for {{ subject }} use each student's average percentage across recorded exams.</p> {% endcomment %}
+    <div class="pd-grid pd-g2 teacher-rankings">
+        {% include "teacher/_ranking.html" with title="Top 5 Best Students" rows=top_students is_top_ranking=True %}
+        {% include "teacher/_ranking.html" with title="Top 5 Students Needing Support" rows=support_students is_top_ranking=False %}
+    </div>
+{% endif %}

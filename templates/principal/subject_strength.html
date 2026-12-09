@@ -1,0 +1,64 @@
+{% extends "principal/base.html" %}
+{% load static %}
+{% block content %}
+{% include "principal/_filters.html" with require_class=True hide_division=True hide_student=True %}
+<div class="pd-subject-strength-kpis">
+    {% include "principal/_kpis.html" %}
+</div>{% include "principal/_empty.html" %}{% include "principal/_charts.html" %}
+
+
+{% if strip_subjects %}
+
+<section class="pd-card pd-strip-plot-card">
+
+    <div class="pd-strip-plot-heading">
+
+        <div>
+            <h2>Subject-wise Students Performance Distribution</h2>
+
+            <p class="pd-muted">
+                 Distribution of student average marks across divisions, highlighting performance variability and potential outliers identified using the 1.5 × IQR method. Each dot represents one student.
+            </p>
+        </div>
+
+        <label class="pd-strip-plot-filter">
+            Subject
+
+            <select id="subjectStripPlotFilter">
+                {% for subject in strip_subjects %}
+                    <option value="{{ subject }}"
+                        {% if subject == selected_strip_subject %}selected{% endif %}>
+                        {{ subject }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+
+    </div>
+
+    <div class="pd-strip-plot-chart-wrap">
+        <div id="subjectStripPlotChart"></div>
+    </div>
+
+    {{ subject_strip_data|json_script:"subject-strip-data" }}
+
+</section>
+
+{% endif %}
+
+{% if table_hl %}<div class="pd-grid pd-g2">
+<section class="pd-card">
+    <h2>Highest and Lowest-Scoring Subjects in Each Division</h2>
+    <p class="pd-muted pd-table-description">
+        Identify the subject with the highest and lowest average marks in each division.
+    </p>
+    <div class="pd-tw"><table><thead><tr><th>Division</th><th>Highest</th><th>Lowest</th></tr></thead><tbody>{% for r in table_hl %}<tr><td>{{ r.d }}</td><td>{{ r.high }} ({{ r.high_avg }})</td><td>{{ r.low }} ({{ r.low_avg }})</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="pd-card">
+    <h2>Top and Lowest-Performing Division in Each Subject</h2>
+    <p class="pd-muted pd-table-description">
+        Find which division performs best and which needs more support in each subject.
+    </p>
+    <div class="pd-tw"><table><thead><tr><th>Subject</th><th>Best</th><th>Weakest</th><th>Gap</th></tr></thead><tbody>{% for r in table_bw %}<tr><td>{{ r.subject }}</td><td>{{ r.best }} ({{ r.best_avg }})</td><td>{% if r.single %}only one division{% else %}{{ r.weak }} ({{ r.weak_avg }}){% endif %}</td><td>{% if r.single %}—{% else %}{{ r.gap }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></section></div>{% endif %}
+
+
+{% endblock %}

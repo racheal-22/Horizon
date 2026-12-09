@@ -19,6 +19,27 @@ A Django-based Student Analytics Platform that transforms raw school ERP data in
 - Multi Academic Year Comparison
 - Secure Role-based Login
 
+## Dashboard cache and workers
+
+Django, the Celery worker, and Celery Beat share the same Redis configuration.
+`REDIS_CACHE_URL` defaults to Redis database 1. `CELERY_BROKER_URL` defaults to
+database 0, and `CELERY_RESULT_BACKEND` defaults to the broker URL.
+
+After deploying dashboard code, restart the existing web, worker, and Beat
+processes so they load the same task definitions and schedule. Start a single
+Beat process with `python -m celery -A horizons beat --loglevel=info`. For local
+Windows development, run the worker with
+`python -m celery -A horizons worker --pool=solo --loglevel=info`.
+To prewarm the cache immediately after the worker is ready, run
+`python -m celery -A horizons call app.tasks.warm_dashboard_caches`.
+
+Beat refreshes the principal and superadmin landing data every four minutes.
+The ETL task invalidates dashboard data and queues a warm-up when it finishes.
+For future dashboards, use `app.dashboard_cache.dashboard_data` with a scope
+derived after authorization that includes the school, user when personalized,
+and any filters affecting the result. Add shared landing data to
+`app.tasks.warm_dashboard_caches` and put slow external requests in Celery tasks.
+
 ---
 
 ## Tech Stack

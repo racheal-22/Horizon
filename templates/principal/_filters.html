@@ -1,0 +1,234 @@
+
+<form class="pd-filters" method="get">
+
+    <!-- Academic Year -->
+    <label>
+        Academic year
+        <select name="year" onchange="this.form.submit()">
+            {% for y in years %}
+                <option value="{{ y.id }}"
+                    {% if y.id|stringformat:"s" == F.year %}selected{% endif %}>
+                    {{ y.name }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+
+    <!-- Group Filter: School Analysis Only -->
+    {% if show_group_filter %}
+    <label>
+        Group
+        <select name="group"
+                onchange="
+                    if (this.form.elements['stream']) {
+                        this.form.elements['stream'].value = '';
+                    }
+                    this.form.submit();
+                ">
+            <option value="">All Classes</option>
+
+            {% for group_name, group_class_list in groups.items %}
+                <option
+                    value="{{ group_name }}"
+                    {% if selected_group == group_name %}selected{% endif %}
+                >
+                    {{ group_name }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Class -->
+    {% if not hide_class %}
+    <label>
+        Class
+        <select name="cls"
+           onchange="
+                if (this.form.elements['div']) {
+                    this.form.elements['div'].value = '';
+                }
+
+                if (this.form.elements['student']) {
+                    this.form.elements['student'].value = '';
+                }
+
+                if (this.form.elements['stream']) {
+                    this.form.elements['stream'].value = '';
+                }
+
+                this.form.submit();
+            ">
+
+            {% if require_class %}
+                <option value="" disabled
+                    {% if not F.cls %}selected{% endif %}>
+                    Select class
+                </option>
+            {% else %}
+                <option value="">All classes</option>
+            {% endif %}
+
+            {% for c in classes %}
+                <option value="{{ c }}"
+                    {% if c|stringformat:"s" == F.cls %}selected{% endif %}>
+                    {{ c }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Stream Filter -->
+    {% if show_stream_filter %}
+    <label>
+        Stream
+
+        <select name="stream"
+                onchange="
+                    if (this.form.elements['div']) {
+                        this.form.elements['div'].value = '';
+                    }
+
+                    if (this.form.elements['student']) {
+                        this.form.elements['student'].value = '';
+                    }
+
+                    this.form.submit();
+                ">
+
+            <option value="">All Streams</option>
+
+            {% for stream in streams %}
+                <option value="{{ stream }}"
+                    {% if stream == F.stream %}selected{% endif %}>
+                    {{ stream }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Division -->
+    {% if not hide_division %}
+    <label>
+        Division
+        <select name="div"
+            onchange="
+                if (this.form.elements['student']) {
+                    this.form.elements['student'].value = '';
+                }
+                this.form.submit();
+            ">
+
+            <option value="">All divisions</option>
+
+            {% for d in divs %}
+                <option value="{{ d }}"
+                    {% if d|stringformat:"s" == F.div %}selected{% endif %}>
+                    {{ d }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Student -->
+    {% if students_filter and not hide_student %}
+    <label>
+        Student
+        <select name="student" onchange="this.form.submit()">
+
+            <option value="">
+                {% if F.cls and F.div %}
+                    All students
+                {% else %}
+                    Pick class and division
+                {% endif %}
+            </option>
+
+            {% for s in students %}
+                <option value="{{ s.id }}"
+                    {% if s.id|stringformat:"s" == F.student|stringformat:"s" %}selected{% endif %}>
+                    {{ s.name }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Achievement Category -->
+    {% if achievement_categories %}
+    <label>
+        Achievement Category
+        <select name="achievement_category"
+                onchange="this.form.submit()">
+
+            <option value=""
+                {% if not selected_achievement_category %}selected{% endif %}>
+                All categories
+            </option>
+
+            {% for category in achievement_categories %}
+                <option value="{{ category }}"
+                    {% if category == selected_achievement_category %}selected{% endif %}>
+                    {{ category }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Subject Type -->
+    {% if subject_types and not hide_subject_type_filter %}
+    <label>
+        Subject Type
+        <select name="stype" onchange="this.form.submit()">
+
+            <option value="">All subject types</option>
+
+            {% for t in subject_types %}
+                <option value="{{ t }}"
+                    {% if t == F.stype %}selected{% endif %}>
+                    {{ t }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Examination -->
+    {% if exam_filter %}
+    <label>
+        Examination
+        <select name="exam" onchange="this.form.submit()">
+
+            <option value="">All examinations</option>
+
+            {% for e in exam_list %}
+                <option value="{{ e.id }}"
+                    {% if e.id|stringformat:"s" == F.exam|stringformat:"s" %}selected{% endif %}>
+                    {{ e.name }}
+                </option>
+            {% endfor %}
+
+        </select>
+    </label>
+    {% endif %}
+
+    <!-- Reset -->
+    <a class="pd-btn pd-btn-ghost" href="{{ request.path }}">
+        Reset
+    </a>
+
+    <noscript>
+        <button class="pd-btn" type="submit">Apply</button>
+    </noscript>
+
+</form>

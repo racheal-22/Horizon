@@ -1,0 +1,58 @@
+
+{% if charts %}
+<div class="pd-grid pd-school-chart-grid">
+
+    {% for c in charts %}
+
+    <section
+        {% if c.title == "Achievements by Category" %}
+            id="achievementsByCategoryChart"
+        {% elif c.title == "Class-wise Remedial Performance" %}
+            id="classWiseRemedialChart"
+        {% endif %}
+        class="pd-card
+        {% if c.title == 'Highest-Performing Divisions' or c.title == 'Subjects Where Students Need the Most Support' %}
+            pd-card-full
+        {% endif %}">
+
+        <h2>{{ c.title }}</h2>
+        <p class="pd-muted">{{ c.sub }}</p>
+
+        <div class="pd-chart{% if c.tall %} tall{% endif %}">
+            <canvas id="{{ c.id }}"
+                    role="img"
+                    aria-label="{{ c.title }}">
+            </canvas>
+        </div>
+
+    </section>
+
+    {% if c.id == "c2" and show_class_strip %}
+
+    <!-- CLASS-WISE STRIP PLOT -->
+    <section class="pd-card pd-card-full pd-school-class-strip-plot">
+
+        <h2>Class-wise Students Performance Distribution</h2>
+
+        <p class="pd-muted">
+            Distribution of students overall average marks across classes
+            in the selected group. Potential outliers are identified
+            using the 1.5 × IQR method. Each dot represents one student.
+        </p>
+
+        <div id="schoolClassStripPlot"
+             class="pd-school-class-strip-plot-chart"
+             role="img"
+             aria-label="Class-wise student performance strip plot">
+        </div>
+
+        {{ class_strip_data|json_script:"class-strip-data" }}
+
+    </section>
+
+    {% endif %}
+
+    {% endfor %}
+
+</div>
+{% endif %}

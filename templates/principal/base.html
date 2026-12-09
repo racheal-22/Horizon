@@ -1,0 +1,261 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>{% block title %}{{ page_name }}{% endblock %} | HORIZON</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap">
+
+    {% block dashboard_styles %}
+        <link rel="stylesheet" href="{% static 'css/principal.css' %}?v=2">
+    {% endblock %}
+</head>
+
+<body class="{% block body_class %}principal{% endblock %}">
+
+{% block body %}
+
+<div class="pd-app-layout">
+
+    <!-- LEFT NAVIGATION -->
+    <aside class="pd-sidebar">
+
+        <!-- BRAND -->
+        <div class="pd-brand">
+
+            <div class="pd-brand-logo">
+                  <img src="{% static 'icons/horizon.png' %}"
+                            alt="horizon"
+                            class="pd-brand-icon">
+            </div>
+
+            <div class="pd-brand-text">
+                <strong>Horizon</strong>
+                <span>Principal Dashboard</span>
+            </div>
+
+        </div>
+
+
+        <!-- NAVIGATION ITEMS -->
+        <nav class="pd-sidebar-nav" aria-label="Main navigation">
+
+            {% for g in nav_groups %}
+
+                {% if g.name == "Class & Division Analysis" %}
+
+                    <details class="pd-nav-accordion"
+                             {% if g.active %}open{% endif %}>
+
+                        <summary class="pd-nav-accordion-summary">
+
+                            <span class="pd-nav-icon"><img src="{% static 'icons/class.png' %}"
+                                            alt=""
+                                            class="pd-nav-icon-img"></span>
+
+                            <span>Class & Division Analysis</span>
+
+                            <span class="pd-nav-chevron">⌄</span>
+
+                        </summary>
+
+                        <div class="pd-subnav">
+
+                            {% for i in g.items %}
+
+                                <a class="pd-subnav-link{% if i.active %} is-active{% endif %}"
+                                   href="{{ i.url }}"
+                                   {% if i.active %}aria-current="page"{% endif %}>
+
+                                    <span class="pd-subnav-dot"></span>
+
+                                    {{ i.label }}
+
+                                </a>
+
+                            {% endfor %}
+
+                        </div>
+
+                    </details>
+
+                {% else %}
+
+                    <div class="pd-nav-section">
+
+                        <p class="pd-navgroup">{{ g.name }}</p>
+
+                        {% for i in g.items %}
+
+                            <a class="pd-navlink{% if i.active %} is-active{% endif %}"
+                               href="{{ i.url }}"
+                               {% if i.active %}aria-current="page"{% endif %}>
+
+                                <span class="pd-nav-icon">
+
+                                    {% if i.label == "Student Analysis" %}
+                                       <img src="{% static 'icons/student.png' %}"
+                                            alt=""
+                                            class="pd-nav-icon-img">
+                                    {% elif i.label == "School Analysis" %}
+                                        <img src="{% static 'icons/school.png' %}"
+                                            alt=""
+                                            class="pd-nav-icon-img">
+                                    {% elif i.label == "Teacher Profile" %}
+                                        <img src="{% static 'icons/overview.png' %}" alt="" class="pd-nav-icon-img">
+                                    {% else %}
+                                        <img src="{% static 'icons/class.png' %}"
+                                            alt=""
+                                            class="pd-nav-icon-img">
+                                    {% endif %}
+
+                                </span>
+
+                                <span>{{ i.label }}</span>
+
+                            </a>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endif %}
+
+            {% endfor %}
+
+        </nav>
+
+    </aside>
+
+    <button type="button"
+        class="pd-sidebar-overlay"
+        id="pdSidebarOverlay"
+        aria-label="Close navigation">
+    </button>
+
+
+    <!-- RIGHT SIDE WORKSPACE -->
+    <div class="pd-workspace">
+
+
+        <!-- HEADER -->
+        <header class="pd-header">
+
+            <div class="pd-header-left">
+
+                <button type="button"
+                        class="pd-mobile-menu-btn"
+                        id="pdMobileMenuBtn"
+                        aria-label="Open navigation"
+                        aria-expanded="false">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+
+                <h1>{{ page_name }}</h1>
+
+                <div class="pd-breadcrumb">
+                     <span>{{ principal_name }}</span>
+                </div>
+
+            </div>
+
+
+            <div class="pd-header-right">
+                {% if request.session.is_sa_impersonating and request.session.platform_admin_id %}
+                    <a href="{% url 'superadmin:dashboard' %}"
+                    class="pd-sa-back-btn"
+                    title="Return to Super Admin Dashboard">
+                    &#8592; Super Admin
+                    </a>
+                {% endif %}
+
+            <div class="pd-header-right">
+
+                <div class="pd-year-chip">
+
+                     <span class="pd-year-icon-wrapper">
+                        <img src="{% static 'icons/academic year.png' %}"
+                            alt=""
+                            class="pd-year-icon">
+                    </span>
+
+                    <span>Academic Year :</span>
+
+                    <strong>
+                        {% for y in years %}
+                            {% if y.id|stringformat:"s" == F.year %}
+                                {{ y.name }}
+                            {% endif %}
+                        {% endfor %}
+                    </strong>
+
+                </div>
+
+                <span class="pd-header-divider"></span>
+
+                <span class="pd-school">
+                    {{ school_name|default:"School" }}
+                </span>
+
+                <form method="post"
+                      action="{{ logout_url }}"
+                      class="pd-logout">
+
+                    {% csrf_token %}
+
+                    <button type="submit" class="pd-btn pd-btn-out">
+                        Logout
+                    </button>
+
+                </form>
+
+            </div>
+
+        </header>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="pd-main">
+
+            {% for n in notes %}
+                <p class="pd-note">{{ n }}</p>
+            {% endfor %}
+
+            {% if F.bad_stype %}
+                <p class="pd-note pd-warn">
+                    That Subject Type is not valid and was ignored.
+                </p>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+
+        </main>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+<!-- CHART.JS & PLOTLY -->
+{% if chart_data %}
+    {{ chart_data|json_script:"pd-charts" }}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+{% endif %}
+
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{% static 'js/principal.js' %}?v=7"></script>
+{% block dashboard_scripts %}{% endblock %}
+
+</body>
+</html>

@@ -1,31 +1,47 @@
 
+from django.core import signing
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+
+from app.dashboard_cache import dashboard_data
 from collections import OrderedDict
 from collections import Counter
 import json
+import logging
 from .analytics import (
     get_subject_performance_analytics,
     get_subject_growth_analytics,
-   
+
 )
 from app.models import (
-    User,   
+    User,
     Parent,
     Student,
     AcademicYear,
     StudentEnrollment,
     StudentYearSummary,
     Mark,
-    StudentAchievement, 
+    StudentAchievement,
     Project,
     BookIssue,RemedialSession,
 )
 #from .ai import build_career_context
 from .ai import (
+    answer_dashboard_question,
     build_career_context,
-    generate_career_guidance,
+    get_background_career_guidance,
+    read_background_career_guidance,
 )
 
+logger = logging.getLogger(__name__)
+# 1 Finds the logged-in parent user
+# Before displaying the Parent Dashboard, Django needs to check:
+# - Is someone logged in?
+# - If yes, who is that user?
+# - Is that user a parent?
 def get_logged_in_user(request):
 
     user_id = request.session.get("user_id")
@@ -38,6 +54,7 @@ def get_logged_in_user(request):
         role="P"
     ).first()
 
+# 2 Finds the corresponding Parent record
 
 def get_parent(user):
 
@@ -49,6 +66,7 @@ def get_parent(user):
         school=user.school
     ).first()
 
+# 3	Retrieves the parent's children
 
 def get_children(parent, school):
 
@@ -60,6 +78,7 @@ def get_children(parent, school):
         "last_name"
     )
 
+#  4 Removes duplicate child names
 
 def get_unique_children(children):
 
@@ -83,6 +102,7 @@ def get_unique_children(children):
 
     return unique_children
 
+# 5 Determines which child is selected
 
 def get_selected_child_name(
     request,
@@ -92,6 +112,7 @@ def get_selected_child_name(
     child_name = request.GET.get(
         "child_name"
     )
+# save's child name
 
     if child_name:
 
@@ -100,13 +121,16 @@ def get_selected_child_name(
         ] = child_name
 
         return child_name
+# If no child name is present in the URL, check the session
 
     child_name = request.session.get(
         "child_name"
     )
+# If a previously selected child exists, the function returns that name.
 
     if child_name:
         return child_name
+# If there is no saved selection, select the first child
 
     if unique_children:
 
@@ -114,6 +138,7 @@ def get_selected_child_name(
 
     return None
 
+# 6 Retrieves available academic years
 
 def get_academic_years():
 
@@ -123,6 +148,7 @@ def get_academic_years():
 
     return AcademicYear.objects.filter(start_date__lte=active_year.start_date).order_by("-start_date")[:5]
 
+# 7 Determines which academic year is selected
 
 def get_selected_academic_year(request):
 
@@ -154,6 +180,7 @@ def get_selected_academic_year(request):
 
     return None
 
+# 8 Finds the child associated with the selected academic-year enrollment
 
 def get_student_for_year(
 
@@ -195,6 +222,7 @@ def get_student_for_year(
 
     return None
 
+# 9 Retrieves the student's enrollment record
 
 def get_enrollment(
     student,
@@ -220,6 +248,7 @@ def get_enrollment(
         .first()
     )
 
+# 10 Retrieves yearly academic summary information
 
 def get_student_year_summary(
     enrollment
@@ -233,6 +262,7 @@ def get_student_year_summary(
         school=enrollment.school
     ).first()
 
+# 11 Retrieves and groups marks subject-wise and exam-wise
 
 def get_subject_wise_marks(enrollment):
 
@@ -307,6 +337,7 @@ def get_subject_wise_marks(enrollment):
 
     return result
 
+
 def get_class_enrollments(enrollment):
 
     if not enrollment:
@@ -319,6 +350,8 @@ def get_class_enrollments(enrollment):
     ).exclude(
         id=enrollment.id
     )
+
+# 13 Retrieves student achievements
 
 def get_achievements(student, school):
 
@@ -347,9 +380,7 @@ def get_achievements(student, school):
         })
     return achievements
 
-
-
-
+# 14 Retrieves remedial information
 def get_remedial_data(enrollment):
 
     if not enrollment:
@@ -440,7 +471,7 @@ def get_remedial_data(enrollment):
             latest_session.notes or ""
     }
 
-
+# 15 Retrieves library/book issue information
 def get_library_data(student, school):
 
     issues = (
@@ -510,6 +541,7 @@ def get_library_data(student, school):
             )
     }
 
+# 16 Retrieves student project information
 def get_project_data(student, school):
 
     projects = (
@@ -537,6 +569,8 @@ def get_project_data(student, school):
             for project in projects
         ]
     }
+
+# 17 Identifies academic strengths, weaknesses and attention areas
 
 def get_academic_summary(
     subject_wise_marks,
@@ -624,6 +658,8 @@ def get_academic_summary(
         "remedial_subject": remedial_data["primary_remedial_subject"],
         "remedial_sessions": remedial_data["primary_remedial_sessions"]
     }
+
+# 18 Retrieves multi-year student performance data
 
 def get_student_five_year_data(
     student,
@@ -754,6 +790,7 @@ def get_student_five_year_data(
 
     return result
 
+# 19 Prepares data for a subject-performance heatmap
 
 def get_subject_heatmap_data(five_year_data):
 
@@ -789,7 +826,7 @@ def get_subject_heatmap_data(five_year_data):
         "values": values
     }
 
-
+# 20 Calculates subject performance trends across academic years
 
 def get_subject_growth_journey(student, selected_year_id):
 
@@ -810,7 +847,7 @@ def get_subject_growth_journey(student, selected_year_id):
     five_year_data = get_student_five_year_data(
         student,
         selected_year_id,
-        
+
     )
 
     if not five_year_data:
@@ -962,9 +999,7 @@ def get_subject_growth_journey(student, selected_year_id):
 
     return result
 
-
-
-
+# 21 Combines learning-related information to identify strengths and concerns
 
 def get_learning_rhythm(library_data, subject_growth_journey, remedial_data, project_data):
 
@@ -1074,11 +1109,63 @@ def get_learning_rhythm(library_data, subject_growth_journey, remedial_data, pro
     }
 
 
+@require_POST
+def parent_dashboard_chat(request, student_id, year_id):
+    user = get_logged_in_user(request)
+    parent = get_parent(user)
+    if not parent:
+        return JsonResponse({"error": "Sign in as a parent to use the assistant."}, status=403)
+
+    student = get_children(parent, user.school).filter(pk=student_id).first()
+    enrollment = get_enrollment(student, year_id, user.school)
+    if not enrollment:
+        return JsonResponse({"error": "The selected student or year is unavailable."}, status=404)
+
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, UnicodeError):
+        return JsonResponse({"error": "Enter a valid question."}, status=400)
+
+    question = payload.get("question") if isinstance(payload, dict) else None
+    if not isinstance(question, str) or not question.strip() or len(question) > 1000:
+        return JsonResponse({"error": "Enter a question of up to 1,000 characters."}, status=400)
+
+    history = payload.get("history", [])
+    if not isinstance(history, list) or len(history) > 4 or any(
+        not isinstance(turn, dict)
+        or not isinstance(turn.get("question"), str)
+        or len(turn["question"]) > 1000
+        or not isinstance(turn.get("reply"), str)
+        or len(turn["reply"]) > 5000
+        for turn in history
+    ):
+        return JsonResponse({"error": "The conversation could not be read."}, status=400)
+    history = [{"question": turn["question"], "reply": turn["reply"]} for turn in history]
+
+    summary = get_student_year_summary(enrollment)
+    dashboard_data = {
+        "academic_year": enrollment.academic_year.name,
+        "class": enrollment.division.class_ref.name,
+        "overall_score_percent": summary.avg_marks if summary else None,
+        "attendance_percent": summary.attendance_percentage if summary else None,
+        "subjects": get_subject_wise_marks(enrollment),
+        "growth_over_time": get_subject_growth_journey(student, year_id),
+        "library_all_years": get_library_data(student, user.school),
+        "recent_achievements_all_years": get_achievements(student, user.school)[:10],
+        "projects_all_years": get_project_data(student, user.school),
+        "learning_support": get_remedial_data(enrollment),
+    }
+    try:
+        reply = answer_dashboard_question(question.strip(), history, dashboard_data)
+    except Exception:
+        logger.exception("Parent dashboard chat request failed")
+        return JsonResponse(
+            {"error": "The assistant is unavailable right now. Please try again."},
+            status=503
+    )
 
 
-
-
-def parent_dashboard(request): 
+def parent_dashboard(request):
 
     user = get_logged_in_user(
         request
@@ -1100,12 +1187,9 @@ def parent_dashboard(request):
             }
         )
 
-    children = get_children(
-        parent,
-        user.school
-    )
+    children = list(get_children(parent, user.school))
 
-    if not children.exists():
+    if not children:
 
         return render(
             request,
@@ -1144,10 +1228,60 @@ def parent_dashboard(request):
         selected_year_id
     )
 
+    data = dashboard_data(
+        "parent",
+        f"{user.school_id}:{user.id}:{child.pk if child else 'none'}:{selected_year_id}",
+        lambda: _build_parent_data(child, selected_year_id, user.school),
+    )
+    career_guidance, pending_key = get_background_career_guidance(data["career_context"])
+    guidance_url = ""
+    if pending_key:
+        token = signing.dumps([user.id, user.school_id, pending_key], salt="parent-guidance")
+        guidance_url = reverse("parent_guidance", args=[token])
+
+    return render(request, "parent/dashboard.html", {
+        **data,
+        "child": child,
+        "parent": parent,
+        "children": unique_children,
+        "academic_years": academic_years,
+        "selected_child_name": selected_child_name,
+        "selected_year_id": int(selected_year_id) if selected_year_id else None,
+        "career_guidance": career_guidance,
+        "guidance_url": guidance_url,
+        "father_name": parent.father_name,
+        "mother_name": parent.mother_name,
+        "guardian": "",
+        "phone": ", ".join(filter(None, [parent.father_phone, parent.mother_phone])),
+    })
+
+
+@never_cache
+@require_GET
+def parent_guidance(request, token):
+    user = get_logged_in_user(request)
+    if not user:
+        return HttpResponse(status=403)
+
+    try:
+        user_id, school_id, key = signing.loads(token, salt="parent-guidance", max_age=300)
+    except signing.BadSignature:
+        return HttpResponse(status=404)
+
+    if (user.id, user.school_id) != (user_id, school_id):
+        return HttpResponse(status=404)
+
+    guidance, pending = read_background_career_guidance(key)
+    if guidance is None:
+        return HttpResponse(status=202 if pending else 204)
+    return render(request, "parent/career_guidance.html", {"career_guidance": guidance})
+
+
+def _build_parent_data(child, selected_year_id, school):
     enrollment = get_enrollment(
         child,
         selected_year_id,
-        user.school
+        school
     )
 
     summary = get_student_year_summary(
@@ -1157,7 +1291,7 @@ def parent_dashboard(request):
     attendance_data = {
         "days_present": summary.attendance_percentage if summary else 0,
     }
-    
+
     behaviour_data = None
 
     subject_wise_marks = get_subject_wise_marks(
@@ -1189,13 +1323,9 @@ def parent_dashboard(request):
     )
 
 
-
-
-
-
     achievements = get_achievements(
         child,
-        user.school
+        school
     )
 
     achievements_json = json.dumps(
@@ -1204,7 +1334,7 @@ def parent_dashboard(request):
 
     library_data = get_library_data(
         child,
-        user.school
+        school
     )
 
     library_data_json = json.dumps(
@@ -1222,7 +1352,7 @@ def parent_dashboard(request):
 
     project_data = get_project_data(
         child,
-        user.school
+        school
     )
 
     project_data_json = json.dumps(
@@ -1290,17 +1420,10 @@ def parent_dashboard(request):
 
 
 
-    print("\n========== FIVE YEAR DATA ==========")
-    print(json.dumps(
-        five_year_data,
-        indent=4
-    ))
-    print("=======================\n")
-
     career_context = build_career_context(
         child={
-            "first_name": child.first_name,
-            "last_name": child.last_name,
+            "first_name": getattr(child, "first_name", ""),
+            "last_name": getattr(child, "last_name", ""),
         },
         summary={
             "std": enrollment.division.class_ref.name if enrollment else "",
@@ -1318,170 +1441,37 @@ def parent_dashboard(request):
         behaviour_data=behaviour_data,
     )
 
-    career_guidance = generate_career_guidance(career_context)
-    
-
-    return render(
-        request,
-        "parent/dashboard.html",
-        {
-
-            "parent":
-            parent,
-
-            "children":
-            unique_children,
-
-            "child":
-            child,
-
-            "academic_years":
-            academic_years,
-
-            "selected_child_name":
-            selected_child_name,
-
-            "selected_year_id":
-            int(selected_year_id)
-            if selected_year_id
-            else None,
-
-            "enrollment":
-            enrollment,
-
-            "summary":
-            summary,
-
-            "subject_wise_marks":
-            subject_wise_marks,
-
-            "subject_wise_marks_json": 
-            subject_wise_marks_json,
-
-            "subject_performance_analytics": 
-            subject_performance_analytics,
-
-            "subject_performance_analytics_json": 
-            subject_performance_analytics_json,
-
-            "subject_growth_analytics":
-            subject_growth_analytics,
-
-            "subject_growth_analytics_json":
-            subject_growth_analytics_json,
-
-            "achievements":
-            achievements,
-
-            "achievements_json":
-            achievements_json,
-
-            "library_data":
-            library_data,
-
-            "library_data_json":
-            library_data_json,
-
-            "remedial_data":
-            remedial_data,
-
-            "remedial_data_json":
-            remedial_data_json,
-
-            "project_data":
-            project_data,
-
-            "career_guidance": career_guidance.to_dict(),
-
-            "project_data_json":
-            project_data_json,
-
-            "academic_summary":
-            academic_summary,
-
-            "academic_summary_json":
-            academic_summary_json,
-
-            "subject_growth_journey":
-            subject_growth_journey,
-
-            "subject_growth_journey_json":
-            subject_growth_journey_json,
-
-            "learning_rhythm":
-            learning_rhythm,
-
-            "learning_rhythm_json":
-            learning_rhythm_json,
-
-            "five_year_data":
-            five_year_data,
-
-            "five_year_data_json":
-            five_year_data_json,
-
-            "subject_heatmap":
-            subject_heatmap,
-
-            "subject_heatmap_json":
-            subject_heatmap_json,
-
-            "std":
-            (
-                enrollment.division.class_ref.name
-                if enrollment
-                and enrollment.division
-                and enrollment.division.class_ref
-                else ""
-            ),
-
-            "division":
-            (
-                enrollment.division.name
-                if enrollment
-                and enrollment.division
-                else ""
-            ),
-
-            "roll_number":
-            (
-                enrollment.roll_number
-                if enrollment
-                else ""
-            ),
-
-            "overall_score":
-            (
-                summary.avg_marks
-                if summary
-                else 0
-            ),
-
-            "days_present":
-            (
-                summary.attendance_percentage
-                if summary
-                else 0
-            ),
-
-            "father_name":
-            parent.father_name,
-
-            "mother_name":
-            parent.mother_name,
-
-            "guardian":
-            "",
-
-            "phone":
-            ", ".join(
-                filter(
-                    None,
-                    [
-                        parent.father_phone,
-                        parent.mother_phone
-                    ]
-                )
-            )
-        }
-    )
+    return {
+        "enrollment": enrollment,
+        "summary": summary,
+        "subject_wise_marks": subject_wise_marks,
+        "subject_wise_marks_json": subject_wise_marks_json,
+        "subject_performance_analytics": subject_performance_analytics,
+        "subject_performance_analytics_json": subject_performance_analytics_json,
+        "subject_growth_analytics": subject_growth_analytics,
+        "subject_growth_analytics_json": subject_growth_analytics_json,
+        "achievements": achievements,
+        "achievements_json": achievements_json,
+        "library_data": library_data,
+        "library_data_json": library_data_json,
+        "remedial_data": remedial_data,
+        "remedial_data_json": remedial_data_json,
+        "project_data": project_data,
+        "project_data_json": project_data_json,
+        "career_context": career_context,
+        "academic_summary": academic_summary,
+        "academic_summary_json": academic_summary_json,
+        "subject_growth_journey": subject_growth_journey,
+        "subject_growth_journey_json": subject_growth_journey_json,
+        "learning_rhythm": learning_rhythm,
+        "learning_rhythm_json": learning_rhythm_json,
+        "five_year_data": five_year_data,
+        "five_year_data_json": five_year_data_json,
+        "subject_heatmap": subject_heatmap,
+        "subject_heatmap_json": subject_heatmap_json,
+        "std": enrollment.division.class_ref.name if enrollment else "",
+        "division": enrollment.division.name if enrollment else "",
+        "roll_number": enrollment.roll_number if enrollment else "",
+        "overall_score": summary.avg_marks if summary else 0,
+        "days_present": summary.attendance_percentage if summary else 0,
+    }

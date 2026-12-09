@@ -124,7 +124,7 @@ function applyTheme(role) {
         document.getElementById("brandMark");
 
     const loginButton =
-        document.querySelector(".login-btn");
+        document.querySelector(".btn-primary-custom");
 
     if (orb) {
 
@@ -150,60 +150,59 @@ function applyTheme(role) {
 // TAB SWITCH
 // ==============================
 
+
+
+
 function switchTab(role) {
 
-    const csrfToken =
-        (
-            document.cookie.match(
-                /(?:^|;\s*)csrftoken=([^;]+)/
-            ) || []
-        )[1] || "";
+    console.log("Switching to role:", role);
 
-    // fallback
+    const loginForm = document.querySelector(
+        'form[action]'
+    );
 
-    if (!csrfToken) {
-
-        window.location.href =
-            "?tab=" + role;
-
+    if (!loginForm) {
+        console.error("Login form not found");
         return;
     }
 
-    const form =
-        document.createElement("form");
+    // Read the actual HTML action attribute
+    const loginUrl = loginForm.getAttribute("action");
 
-    form.method = "POST";
+    console.log("Login URL:", loginUrl);
 
-    form.action = "/";
+    const csrfToken = loginForm.querySelector(
+        '[name="csrfmiddlewaretoken"]'
+    ).value;
 
-    form.style.display = "none";
+    // Create temporary form
+    const tabForm = document.createElement("form");
 
-    const fields = [
+    tabForm.setAttribute("method", "POST");
+    tabForm.setAttribute("action", loginUrl);
+    tabForm.style.display = "none";
 
-        ["csrfmiddlewaretoken", csrfToken],
+    const fields = {
+        csrfmiddlewaretoken: csrfToken,
+        tab: role
+    };
 
-        ["tab", role]
+    Object.entries(fields).forEach(([name, value]) => {
 
-    ];
-
-    fields.forEach(([name, value]) => {
-
-        const input =
-            document.createElement("input");
+        const input = document.createElement("input");
 
         input.type = "hidden";
-
         input.name = name;
-
         input.value = value;
 
-        form.appendChild(input);
+        tabForm.appendChild(input);
     });
 
-    document.body.appendChild(form);
+    document.body.appendChild(tabForm);
 
-    form.submit();
+    tabForm.submit();
 }
+
 
 
 // ==============================

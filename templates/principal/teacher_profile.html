@@ -1,0 +1,16 @@
+{% extends "principal/base.html" %}
+{% load static %}
+
+{% block dashboard_styles %}
+    <link rel="stylesheet" href="{% static 'css/teacher.css' %}?v=4">
+{% endblock %}
+
+{% block body_class %}principal teacher{% endblock %}
+
+{% block content %}
+    {% include "teacher/_profile.html" %}
+{% endblock %}
+
+{% block dashboard_scripts %}
+    <script defer src="{% static 'js/teacher.js' %}?v=2"></script>
+{% endblock %}

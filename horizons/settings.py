@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
@@ -26,7 +27,7 @@ load_dotenv(
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-2)i-js%z$9^sh8jkpgw$mndx7kg_7@!*up%s!78y!r_nzk8fa1'
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -46,6 +47,7 @@ INSTALLED_APPS = [
     'app',
     'rest_framework',
     'rest_framework_simplejwt',
+    'app.views.principal.apps.DashboardConfig',
 ]
 
 MIDDLEWARE = [
@@ -83,9 +85,7 @@ WSGI_APPLICATION = 'horizons.wsgi.application'
 
 
 DATABASES = {
-
     'default': {
-
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': os.getenv('POSTGRES_DB'),
         'USER': os.getenv('POSTGRES_USER'),
@@ -94,9 +94,7 @@ DATABASES = {
         'PORT': os.getenv('POSTGRES_PORT'),
     },
 
-
     'mysql': {
-
         'ENGINE': 'django.db.backends.mysql',
         'NAME': os.getenv('MYSQL_DB'),
         'USER': os.getenv('MYSQL_USER'),
@@ -105,8 +103,8 @@ DATABASES = {
         'PORT': os.getenv('MYSQL_PORT'),
         'OPTIONS': {
             'charset': 'utf8mb4',
-        }
-    }
+        },
+    },
 }
 
 
@@ -181,8 +179,12 @@ SIMPLE_JWT = {
 
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_CHAT_MODEL_NAME = os.getenv("GEMINI_CHAT_MODEL_NAME", "gemini-flash-latest")
 
-GEMINI_MODEL_NAME = "gemini-3.1-flash-lite-preview"
+GEMINI_MODEL_NAME = os.getenv(
+    "GEMINI_MODEL_NAME",
+    "gemini-flash-latest"
+)
 
 GEMINI_TEMPERATURE = 0.6
 GEMINI_MAX_OUTPUT_TOKENS = 3072
@@ -194,17 +196,70 @@ GEMINI_MAX_RETRIES = 2
 
 CAREER_GUIDANCE_CACHE_TTL_SECONDS = 60 * 60 * 24
 
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "career-guidance-cache",
-    }
-}
-
 WSGI_APPLICATION = 'horizons.wsgi.application'
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static')
+]
+
+
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    "warm-dashboard-caches": {
+        "task": "app.tasks.warm_dashboard_caches",
+        "schedule": 240.0,
+        "options": {"expires": 225},
+    },
+    "nightly-school-etl-sync": {
+        "task": "app.tasks.sync_school_etl_task",
+        "schedule": crontab(hour=2, minute=0),
+        "args": ("all",),  # Runs both etl_command and etl_hscs, then clears Redis cache
+    },
+}
+# --- CELERY CONFIGURATION (Redis DB 0) ---
+CELERY_BROKER_URL = os.environ.get(
+    "CELERY_BROKER_URL",
+    "redis://127.0.0.1:6379/0"
+)
+
+CELERY_RESULT_BACKEND = os.environ.get(
+    "CELERY_RESULT_BACKEND",
+    CELERY_BROKER_URL
+)
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = 'Asia/Kolkata'
+
+# --- REDIS CACHE & SESSIONS (Redis DB 1) ---
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': os.environ.get("REDIS_CACHE_URL", "redis://127.0.0.1:6379/1"),
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
+}
+
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_CACHE_ALIAS = 'default'
+SESSION_COOKIE_AGE = 86400
+
+
+MARKS_SUBJECT_KEY = os.environ.get("HORIZON_MARKS_SUBJECT_KEY", "auto")   # auto | subject_id | sm_id
+DATASET_CACHE_SECONDS = 300
+PASS_MARK = 35                       # a percentage below this is a fail (the value used by the Parent Dashboard)
+HIGH_SCORE = 75                      # "high score" indicator
+LOW_SCORE = 35
+
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+    "django.contrib.auth.hashers.BCryptPasswordHasher",
 ]

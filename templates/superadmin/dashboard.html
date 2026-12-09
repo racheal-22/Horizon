@@ -1,0 +1,104 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin Dashboard — Horizons</title>
+  <link rel="stylesheet" href="{% static 'css/superadmin.css' %}?v=3">
+</head>
+<body>
+
+  <!-- TOP HEADER BAR -->
+  <header class="sa-topbar">
+    <div class="sa-brand">
+      <div class="sa-logo">🎓</div>
+      <div>
+        <h1>Horizons Super Admin</h1>
+        <p>Multi-School Academic Governance</p>
+      </div>
+    </div>
+
+    <div class="sa-topbar-actions">
+      <form method="get" action="{% url 'superadmin:dashboard' %}" class="sa-year-form">
+        <label for="year-select">Academic Year</label>
+        <select id="year-select" name="year" onchange="this.form.submit()">
+          {% for yr in year_names %}
+            <option value="{{ yr }}" {% if yr == selected_year %}selected{% endif %}>{{ yr }}</option>
+          {% empty %}
+            <option value="">All Years</option>
+          {% endfor %}
+        </select>
+      </form>
+
+      <span class="sa-user-pill">{{ admin_email }}</span>
+      <a href="{% url 'logout' %}" class="sa-logout-btn">Logout</a>
+    </div>
+  </header>
+
+  <main class="sa-container">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="sa-alert {% if message.tags == 'error' %}sa-alert-error{% else %}sa-alert-info{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endif %}
+
+    <div id="saOverview" data-year="{{ selected_year }}" data-chart-url="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" data-band-url="{% url 'superadmin:band_students' %}">
+      {% if overview_ready %}
+        {% include "superadmin/overview.html" %}
+      {% else %}
+        <p class="sa-card" role="status">Loading dashboard analytics?</p>
+        <noscript><a href="?content=full&amp;year={{ selected_year|urlencode }}">Load dashboard analytics</a></noscript>
+      {% endif %}
+    </div>
+  </main>
+
+  <!-- STUDENT DETAILS POPUP MODAL -->
+  <div id="studentModalOverlay" class="sa-modal-overlay" aria-hidden="true">
+    <div class="sa-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="sa-modal-header">
+        <div>
+          <h3 id="modalTitle">Students in Percentage Band</h3>
+          <p id="modalSubtitle">Showing students in selected range</p>
+        </div>
+        <button type="button" id="closeStudentModal" class="sa-modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <div class="sa-modal-body">
+        <div class="sa-table-responsive modal-table-scroll">
+          <table class="sa-table sa-modal-table">
+            <thead>
+              <tr>
+                <th scope="col">No.</th>
+                <th>Student Name</th>
+                <th>
+                  <div class="th-filter-wrap">
+                    <span>Class</span>
+                    <select id="modalClassFilter" class="mini-filter" aria-label="Filter by Class">
+                      <option value="">All</option>
+                    </select>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filter-wrap">
+                    <span>Division</span>
+                    <select id="modalDivisionFilter" class="mini-filter" aria-label="Filter by Division">
+                      <option value="">All</option>
+                    </select>
+                  </div>
+                </th>
+                <th class="text-right">Percentage</th>
+              </tr>
+            </thead>
+            <tbody id="modalStudentTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="{% static 'js/superadmin.js' %}?v=6"></script>
+</body>
+</html>

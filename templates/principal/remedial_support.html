@@ -1,0 +1,74 @@
+{% extends "principal/base.html" %}
+{% block content %}
+
+{% include "principal/_filters.html" with require_class=True hide_division=True hide_student=True %}
+
+<div class="pd-remedial-kpis">
+    {% include "principal/_kpis.html" %}
+</div>
+
+{% include "principal/_empty.html" %}
+{% include "principal/_charts.html" %}
+
+{% if rows %}
+<section class="pd-card">
+
+    <h2>Students scored below 35%</h2>
+
+    <p class="pd-muted">
+        Lists students whose average marks are below 35% in a subject,
+        along with their class, division and subject, to help teachers
+        identify where support is needed.
+    </p>
+
+    <div class="pd-tw">
+        <table id="remedialStudentsTable">
+
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Class</th>
+
+                    <th>
+                        Division
+                        <select class="pd-column-filter" id="divisionFilter">
+                            <option value="">All</option>
+                        </select>
+                    </th>
+
+                    <th>
+                        Subject
+                        <select class="pd-column-filter" id="subjectFilter">
+                            <option value="">All</option>
+                        </select>
+                    </th>
+
+                    <th>Average %</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td>
+                        <a href="{% url 'principal:student_analysis' %}?year={{ F.year|urlencode }}&cls={{ r.cls|urlencode }}&div={{ r.div|urlencode }}&student={{ r.student_id }}"
+                        class="pd-remedial-student-link">
+                            {{ r.student }}
+                        </a>
+                    </td>
+
+                    <td>{{ r.cls }}</td>
+                    <td>{{ r.div }}</td>
+                    <td>{{ r.subject }}</td>
+                    <td>{{ r.avg|floatformat:1 }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+    </div>
+
+</section>
+{% endif %}
+
+{% endblock %}

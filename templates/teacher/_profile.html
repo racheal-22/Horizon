@@ -1,0 +1,128 @@
+{% load l10n %}
+{% if profile_teacher %}
+    <form method="get" class="teacher-profile-dashboard" data-teacher-filters>
+        {% if principal_profile %}
+            {% include "principal/_teacher_profile_filters.html" %}
+        {% else %}
+        <input type="hidden" name="panel" value="profile">
+        <div class="pd-filters">
+        <label>Academic Year
+            <select name="year"{% if not years %} disabled{% endif %}>
+                {% for option in years %}
+                    <option value="{{ option.pk|unlocalize }}"{% if option == selected_year %} selected{% endif %}>{{ option.name }}</option>
+                {% empty %}
+                    <option>No academic years</option>
+                {% endfor %}
+            </select>
+        </label>
+        </div>
+        {% endif %}
+
+    <section class="pd-card teacher-profile-card" aria-labelledby="teacher-profile-name">
+        <div class="teacher-profile-summary">
+            <div class="teacher-profile-identity">
+                <span class="teacher-profile-avatar" aria-hidden="true">{{ profile_teacher.name|first }}</span>
+                <div class="teacher-profile-identity-details">
+                    <h2 id="teacher-profile-name">{{ profile_teacher.name }}</h2>
+                    <dl class="teacher-profile-facts">
+                        <div>
+                            <dt>Qualifications</dt>
+                            <dd>{{ qualifications|default:"Unavailable" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Specialized Subject</dt>
+                            <dd>{{ profile_teacher.special_sub|default:"Unavailable" }}</dd>
+                        </div>
+                        <div class="teacher-fact-core">
+                            <dt>Within Specialization</dt>
+                            <dd>{% if core_subjects %}{{ core_subjects|join:", " }}{% else %}None assigned{% endif %}</dd>
+                        </div>
+                        <div class="teacher-fact-other">
+                            <dt>Outside Specialization</dt>
+                            <dd>{% if other_subjects %}{{ other_subjects|join:", " }}{% else %}None assigned{% endif %}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="teacher-profile-attendance">
+                <div class="teacher-profile-attendance-heading">
+                    <span id="teacher-attendance-label">Attendance</span>
+                    {% if attendance %}
+                        <strong>{{ attendance.attendance_percentage|floatformat:2 }}%</strong>
+                    {% endif %}
+                </div>
+                {% if attendance %}
+                    <progress aria-labelledby="teacher-attendance-label" max="100" value="{{ attendance.attendance_percentage|unlocalize }}"></progress>
+                    <p class="pd-muted">As of {{ attendance.date|date:"j M Y" }}</p>
+                {% else %}
+                    <p class="pd-muted">No attendance recorded</p>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% include "teacher/_profile_activity.html" %}
+
+    <section id="profile-performance-card" class="pd-card teacher-insight-card" aria-labelledby="profile-performance-heading">
+        <header class="teacher-insight-header">
+            <h2 id="profile-performance-heading">{{ performance_chart.title|default:"Subject Performance Across Divisions" }}</h2>
+            <div class="teacher-chart-filters">
+                <label>Class
+                    <select name="performance_class"{% if not classes %} disabled{% endif %}>
+                        {% for option in classes %}
+                            <option value="{{ option.pk|unlocalize }}"{% if option == selected_class %} selected{% endif %}>{{ option.name }}{% if option.stream %} ({{ option.stream }}){% endif %}</option>
+                        {% empty %}
+                            <option>No assigned classes</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Subject
+                    <select name="performance_subject"{% if not subjects %} disabled{% endif %}>
+                        {% for option in subjects %}
+                            <option value="{{ option.pk|unlocalize }}"{% if option == selected_subject %} selected{% endif %}>{{ option.name }}</option>
+                        {% empty %}
+                            <option>No assigned subjects</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+        </header>
+        {% if performance_chart %}
+            <p class="pd-muted">{{ performance_chart.sub }}</p>
+            <div class="pd-chart tall">
+                <canvas id="{{ performance_chart.id }}" role="img" aria-label="{{ performance_chart.title }}"></canvas>
+            </div>
+        {% else %}
+            <p class="pd-muted">No marks are available for this selection.</p>
+        {% endif %}
+    </section>
+    <noscript><button type="submit" class="pd-btn">Apply filters</button></noscript>
+    </form>
+
+    <section class="pd-card teacher-profile-remarks" aria-labelledby="teacher-remarks-title">
+        <h2 id="teacher-remarks-title">Principal Remarks</h2>
+        {% if remarks %}
+            <ul>
+                {% for remark in remarks %}
+                    <li>
+                        {% if remark.remark_date %}
+                            <time class="pd-muted" datetime="{{ remark.remark_date|date:'Y-m-d' }}">{{ remark.remark_date|date:"j M Y" }}</time>
+                        {% endif %}
+                        <p>{{ remark.remark_desc }}</p>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="pd-muted">Performing well no remarks till now.</p>
+        {% endif %}
+    </section>
+{% elif principal_profile %}
+    <form method="get" class="teacher-profile-dashboard" data-teacher-filters>
+        {% include "principal/_teacher_profile_filters.html" %}
+        <noscript><button type="submit" class="pd-btn">Apply filters</button></noscript>
+    </form>
+    <p class="pd-card pd-empty">{% if profile_teacher_choices %}Select a teacher to view their profile.{% else %}No teachers are assigned for this selection.{% endif %}</p>
+{% else %}
+    <p class="pd-card pd-empty">A teacher record could not be found for this account.</p>
+{% endif %}

@@ -1,0 +1,198 @@
+    <!-- TOP 4 KPI CARDS -->
+    <section class="sa-kpi-grid">
+      <div class="sa-kpi-card kpi-blue">
+        <span class="sa-kpi-title">Total No. of Schools</span>
+        <div class="sa-kpi-value">{{ kpis.total_schools }}</div>
+        <span class="sa-kpi-sub">Active institutions onboarded</span>
+      </div>
+
+      <div class="sa-kpi-card kpi-mint">
+        <span class="sa-kpi-title">Total No. of Students</span>
+        <div class="sa-kpi-value">{{ kpis.total_students }}</div>
+        <span class="sa-kpi-sub">Enrolled across all schools</span>
+      </div>
+
+      <div class="sa-kpi-card kpi-lavender">
+        <span class="sa-kpi-title">Total No. of Staffs</span>
+        <div class="sa-kpi-value">{{ kpis.total_staff }}</div>
+        <span class="sa-kpi-sub">Teaching & administrative staff</span>
+      </div>
+
+      <div class="sa-kpi-card kpi-peach">
+        <span class="sa-kpi-title">Best School in Academics</span>
+        <div class="sa-kpi-value sa-kpi-school">{{ kpis.best_school_name }}</div>
+        <span class="sa-kpi-sub">Overall Avg: <strong>{{ kpis.best_school_avg }}%</strong></span>
+      </div>
+    </section>
+
+    <!-- CHARTS + AI SUMMARY ROW: STACKED CHARTS (LEFT) + AI SUMMARIZER (RIGHT) -->
+    <section class="sa-analytics-split">
+      <!-- Left Column: Two Stacked Charts Vertically -->
+      <div class="sa-charts-stack">
+        <!-- Top: School Overall Average Bar Chart -->
+        <div class="sa-card">
+          <div class="sa-card-header">
+            <div>
+              <h2>School Overall Average Percentage</h2>
+              <p>Comparative academic average across schools ({{ selected_year|default:"Current" }})</p>
+            </div>
+          </div>
+          <div class="sa-chart-wrapper">
+            <canvas id="schoolAvgBarChart"></canvas>
+          </div>
+        </div>
+
+        <div class="sa-card">
+          <div class="sa-card-header">
+            <div>
+              <h2>School Score Distribution Strip Plot</h2>
+              <p>Each dot is one student. Hover for the 10-point score band summary or click to view everyone in that band.</p>
+            </div>
+            <div class="sa-legend">
+              <span class="legend-item"><i class="dot dot-high"></i> High Outlier</span>
+              <span class="legend-item"><i class="dot dot-normal"></i> Normal</span>
+              <span class="legend-item"><i class="dot dot-low"></i> Low Outlier</span>
+            </div>
+          </div>
+          <div class="sa-group-filter">
+            <label for="stripGroupFilter">Group Filter</label>
+            <select id="stripGroupFilter">
+              {% for group in academic_groups %}
+                <option value="{{ group }}">{{ group }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <p id="stripGroupEmpty" class="sa-empty-row" role="status" hidden>No scores for this group in the selected academic year.</p>
+          <div class="sa-chart-wrapper">
+            <canvas id="academicsStripPlotChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Dynamic AI Summarizer (Matches Exact Height of the 2 Stacked Charts) -->
+      <aside class="sa-ai-card">
+        <div class="sa-ai-top">
+          <div class="sa-ai-header">
+            <div class="sa-ai-badge">
+              <span class="sa-ai-dot"></span>
+              <h2>AI Executive Summary</h2>
+            </div>
+            <span class="sa-ai-year-tag">{{ ai_summary.year|default:selected_year }}</span>
+          </div>
+          <p class="sa-ai-intro">
+            Live cross-school synthesis based on academic averages, remedial load (&lt;35%), and achievement totals.
+          </p>
+        </div>
+
+        {% if ai_summary.has_comparison %}
+          <div class="sa-ai-sections">
+            <!-- 1. Combined Academic Performance & Remedial Load (< 35%) -->
+            <div class="sa-ai-block sa-ai-block-acad">
+              <span class="sa-ai-block-label">1. Academics &amp; Remedial Load (&lt; 35% Score)</span>
+              <div class="sa-ai-block-headline">{{ ai_summary.academics_and_remedial.headline }}</div>
+
+              <div class="sa-ai-school-stats">
+                <div class="sa-ai-stat-row">
+                  <strong>{{ ai_summary.academics_and_remedial.lead_name }}:</strong>
+                  <span>
+                    Overall Avg <strong>{{ ai_summary.academics_and_remedial.lead_avg }}%</strong> &bull;
+                    Remedials: <strong>{{ ai_summary.academics_and_remedial.lead_remedial }}</strong>
+                    ({{ ai_summary.academics_and_remedial.lead_remedial_pct }}% of {{ ai_summary.academics_and_remedial.lead_evaluated }})
+                  </span>
+                </div>
+                <div class="sa-ai-stat-row">
+                  <strong>{{ ai_summary.academics_and_remedial.trail_name }}:</strong>
+                  <span>
+                    Overall Avg <strong>{{ ai_summary.academics_and_remedial.trail_avg }}%</strong> &bull;
+                    Remedials: <strong>{{ ai_summary.academics_and_remedial.trail_remedial }}</strong>
+                    ({{ ai_summary.academics_and_remedial.trail_remedial_pct }}% of {{ ai_summary.academics_and_remedial.trail_evaluated }})
+                  </span>
+                </div>
+              </div>
+
+              <p class="sa-ai-block-reason">{{ ai_summary.academics_and_remedial.insight }}</p>
+            </div>
+
+            <!-- 2. Student Achievements -->
+            <div class="sa-ai-block sa-ai-block-ach">
+              <span class="sa-ai-block-label">2. Student Achievements Leader</span>
+              <div class="sa-ai-block-headline">{{ ai_summary.achievements.headline }}</div>
+              <p class="sa-ai-block-reason"><strong>Why:</strong> {{ ai_summary.achievements.reason }}</p>
+            </div>
+          </div>
+        {% else %}
+          <div class="sa-ai-block">
+            <p class="sa-ai-block-reason">
+              {{ ai_summary.single|default:"Onboard at least two schools to view comparative AI insights." }}
+            </p>
+          </div>
+        {% endif %}
+      </aside>
+    </section>
+
+    <!-- Full-Width Clustered Column Chart: Student Achievements by Category -->
+<div class="sa-chart-card sa-chart-card-full">
+  <div class="sa-chart-header">
+    <div>
+      <h3 class="sa-chart-title">Student Achievements Comparison by Category</h3>
+      <p class="sa-chart-subtitle">
+        Side-by-side comparison of recorded achievements across schools by category ({{ selected_year }})
+      </p>
+    </div>
+  </div>
+  <div class="sa-chart-canvas-wrap sa-chart-canvas-wide">
+    <canvas id="schoolAchievementsClusterChart"></canvas>
+  </div>
+</div>
+
+    {% comment %} <!-- FULL-WIDTH DRILL-DOWN TABLE -->
+    <section class="sa-card sa-table-card">
+      <div class="sa-card-header">
+        <div>
+          <h2>School Drill-Down Directory</h2>
+          <p>Institution overview and direct access to each school's Principal Dashboard</p>
+        </div>
+      </div>
+
+      <div class="sa-table-responsive">
+        <table class="sa-table">
+          <thead>
+            <tr>
+              <th>School Name</th>
+              <th>Principal Name</th>
+              <th>Total No. of Students</th>
+              <th>Total No. of Staffs</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in school_rows %}
+              <tr>
+                <td>
+                  <div class="school-cell">
+                    <strong>{{ row.name }}</strong>
+                    {% if row.short_name %}
+                      <span class="code-tag">{{ row.short_name }}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td>{{ row.principal_name }}</td>
+                <td>{{ row.student_count }}</td>
+                <td>{{ row.staff_count }}</td>
+                <td class="text-right">
+                  <a href="{% url 'superadmin:open_principal_view' row.id %}" class="sa-action-btn">
+                    Open Principal View →
+                  </a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="5" class="sa-empty-row">No schools linked to this Super Admin account.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section> {% endcomment %}
+
+{{ chart_payload|json_script:"saChartData" }}

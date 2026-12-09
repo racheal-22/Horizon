@@ -185,7 +185,7 @@ const HorizonsDash = (() => {
         const card1 = `
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body p-3">
-                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;">📊 Student Horizon</p>
+                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;"> Student Horizon</p>
                     <div class="d-flex align-items-center gap-3 mb-3 p-2 rounded-3" style="background:rgba(var(--bs-${scoreClr}-rgb),.08);">
                         <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold text-${scoreClr}"
                             style="width:48px;height:48px;border:2px solid rgba(var(--bs-${scoreClr}-rgb),.3);font-size:13px;flex-shrink:0;">
@@ -255,7 +255,7 @@ const HorizonsDash = (() => {
         const card2 = `
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body p-3">
-                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;">📖 Learning Rhythm</p>
+                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;"> Learning Rhythm</p>
                     ${card2Body}
                 </div>
             </div>`;
@@ -301,10 +301,23 @@ const HorizonsDash = (() => {
         const card3 = `
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body p-3">
-                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;">🏆 Beyond Curriculum</p>
+                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;"> Beyond Curriculum</p>
                     ${card3Body}
                 </div>
             </div>`;
+
+
+        console.log("=== SCHOLASTIC JOURNEY DEBUG ===");
+
+        console.table(
+            sgjSubjects.map(s => ({
+                subject: s.subject,
+                first_score: s.first_score,
+                current_score: s.current_score,
+                five_year_growth: s.five_year_growth,
+                trend: s.trend
+            }))
+        );
 
         /* SCHOLASTIC JOURNEY */
         const decliningSubjects = sgjSubjects.filter(s => s.five_year_growth < -5).sort((a,b) => a.five_year_growth - b.five_year_growth);
@@ -329,8 +342,59 @@ const HorizonsDash = (() => {
         const improvedCount = trendCountsNew.improving;
         const totalSubjects = sgjSubjects.length;
         const improvedSub   = totalSubjects ? `out of ${totalSubjects} tracked` : "No subjects tracked yet";
-        const remedialSessions = remedial.is_remedial ? (remedial.primary_remedial_sessions || remedial.session_count || 0) : 0;
-        const remedialSub = remedial.is_remedial ? `${remedial.primary_remedial_subject || "select subjects"}` : "No remedial support required";
+        // ==========================================
+        // SUBJECTS BELOW PASS PERCENTAGE
+        // ==========================================
+
+        const subjectMarks = d.subject_wise_marks || [];
+
+        const passThreshold = cfg().pass_threshold ?? 35;
+
+        // Identify subjects with average percentage below 35%
+        const belowPassSubjects = subjectMarks.filter(subject =>
+            subject.percentage !== null &&
+            subject.percentage !== undefined &&
+            Number(subject.percentage) < passThreshold
+        );
+
+        // Number of subjects requiring remedial support
+        const remedialSessions = belowPassSubjects.length;
+
+        // Subject names
+        const remedialSub = belowPassSubjects.length
+            ? "Subjects below 35% require support"
+            : "No remedial support required";
+
+
+        const remedialSubjectsHTML = belowPassSubjects.length
+    ? `
+        <ul style="
+            display:flex;
+            flex-wrap:wrap;
+            gap:4px 18px;
+            list-style:none;
+            padding:0;
+            margin:8px 0 0;
+            font-size:11px;
+            line-height:1.6;
+        ">
+            ${belowPassSubjects.map(subject => `
+                <li style="
+                    display:inline-flex;
+                    align-items:center;
+                    white-space:nowrap;
+                ">
+                    <span style="margin-right:6px;font-weight:bold;">•</span>
+                    ${subject.subject_name}
+                </li>
+            `).join("")}
+        </ul>
+    `
+    : `
+        <div class="text-muted" style="font-size:11px;margin-top:8px;">
+            No remedial support required
+        </div>
+    `;
 
         const subjectInsights = [];
         if (improving) {
@@ -365,13 +429,12 @@ const HorizonsDash = (() => {
         const scholasticCard = `
             <div class="card border-0 shadow-sm">
                 <div class="card-body p-3">
-                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;">🎓 Scholastic Journey</p>
+                    <p class="text-uppercase fw-bold text-muted mb-3" style="font-size:10px;letter-spacing:.9px;"> Scholastic Journey</p>
                     <div class="row g-2 mb-4">
                         <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(25,135,84,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Highest Growth</div><div class="fw-bold text-success" style="font-size:1rem;">${highGrowthVal}</div><div class="text-muted" style="font-size:11px;">${highGrowthSub}</div></div></div>
                         <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(220,53,69,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Biggest Decline</div><div class="fw-bold text-danger" style="font-size:1rem;">${bigDeclineVal}</div><div class="text-muted" style="font-size:11px;">${bigDeclineSub}</div></div></div>
                         <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(13,110,253,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Improved Subjects</div><div class="fw-bold text-primary" style="font-size:1.5rem;">${improvedCount}</div><div class="text-muted" style="font-size:11px;">${improvedSub}</div></div></div>
-                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(255,193,7,.1);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Remedial Sessions</div><div class="fw-bold text-warning" style="font-size:1.5rem;">${remedialSessions}</div><div class="text-muted" style="font-size:11px;">${remedialSub}</div></div></div>
-                    </div>
+                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(255,193,7,.1);"> <div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Subjects Requiring Remedial</div><div class="fw-bold text-warning" style="font-size:1.5rem;">${remedialSessions}</div>${remedialSubjectsHTML}</div></div></div>
                     <div class="row g-3">
                         ${subjectInsights.length ? `<div class="col-12 col-md-6"><p class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;">Key Insights</p>${subjectInsights.join("")}</div>` : ""}
                         ${journeyRows ? `<div class="col-12 ${subjectInsights.length ? "col-md-6" : ""}"><p class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;">Subject Score Journey</p>${journeyRows}</div>` : ""}
@@ -808,7 +871,7 @@ const HorizonsDash = (() => {
             <div class="row g-3 mb-3">
                 ${_chartCard("Subject Performance",       "chart-subject", "📊")}
                 ${_chartCard("Five-Year Growth Journey",  "chart-growth",  "📈")}
-               
+
             </div>
             <div class="row g-3">${_heatmapCard()}</div>`;
         requestAnimationFrame(renderCharts);

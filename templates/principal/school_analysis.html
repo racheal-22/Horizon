@@ -1,0 +1,523 @@
+{% extends "principal/base.html" %}
+
+{% block content %}
+
+{% include "principal/_filters.html" with hide_class=True hide_division=True hide_student=True hide_subject_type=True show_group_filter=True %}
+
+
+<!-- KPIs -->
+
+<div class="pd-school-analysis-kpis">
+    {% include "principal/_kpis.html" %}
+</div>
+
+
+<!-- ==========================================
+     BELOW PASS STUDENTS POPUP
+========================================== -->
+
+{% if show_below_pass %}
+
+<div class="pd-modal-backdrop">
+
+    <section class="pd-card pd-modal-card pd-below-pass-table"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="belowPassTitle">
+
+        <div class="pd-below-pass-header">
+
+            <div>
+                <h2 id="belowPassTitle">Students Requiring Support</h2>
+                <p>
+                    Students whose overall average marks are below the 35% pass mark
+                    and may need additional support.
+                </p>
+            </div>
+
+            <a href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}&show_below_pass=0&show_pass_students=0&show_high_scorers=0"
+            class="pd-modal-close"
+            aria-label="Close popup">
+                &times;
+            </a>
+
+        </div>
+
+        <!-- FILTERS AND COUNT IN ONE ROW -->
+
+        <div class="pd-popup-controls-row">
+
+            <form method="get" class="pd-below-pass-filter">
+
+                <input type="hidden" name="year" value="{{ F.year }}">
+                <input type="hidden" name="group" value="{{ selected_group }}">
+                <input type="hidden" name="stream" value="{{ F.stream }}">
+                <input type="hidden" name="show_below_pass" value="1">
+                <input type="hidden" name="show_pass_students" value="0">
+                <input type="hidden" name="show_high_scorers" value="0">
+
+                <label>
+                    Class
+                    <select name="below_pass_class" onchange="this.form.submit()">
+                        <option value="">All Classes</option>
+                        {% for c in below_pass_classes %}
+                            <option value="{{ c }}"
+                                {% if c|stringformat:"s" == selected_below_pass_class %}selected{% endif %}>
+                                Class {{ c }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <label>
+                    Division
+                    <select name="below_pass_division" onchange="this.form.submit()">
+                        <option value="">All Divisions</option>
+                        {% for d in below_pass_divisions %}
+                            <option value="{{ d }}"
+                                {% if d == selected_below_pass_division %}selected{% endif %}>
+                                Division {{ d }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+            </form>
+
+            <span class="pd-below-pass-count">
+                {{ below_pass_students|length }} Students
+            </span>
+
+        </div>
+
+
+        {% if below_pass_students %}
+
+        <div class="pd-table-wrapper">
+
+            <table class="pd-below-pass-data">
+
+                <thead>
+                    <tr>
+                        <th>Student Name</th>
+                        <th>Class</th>
+                        <th>Division</th>
+                        <th>Average %</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for student in below_pass_students %}
+
+                    <tr>
+                        <td>
+                            <a href="{% url 'principal:student_analysis' %}?year={{ F.year }}&cls={{ student.cls }}&div={{ student.div }}&stream={{ F.stream|urlencode }}&student={{ student.id }}">
+                                {{ student.name }}
+                            </a>
+                        </td>
+
+                        <td>{{ student.cls }}</td>
+                        <td>{{ student.div }}</td>
+
+                        <td>
+                            <span class="pd-below-pass-score">
+                                {{ student.average|floatformat:2 }}%
+                            </span>
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p>No students below pass for this academic year.</p>
+
+        {% endif %}
+
+    </section>
+
+</div>
+
+{% endif %}
+
+
+
+<!-- ==========================================
+     PASSED STUDENTS POPUP
+========================================== -->
+
+{% if show_pass_students %}
+
+<div class="pd-modal-backdrop">
+
+    <section class="pd-card pd-modal-card pd-pass-students-table"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="passStudentsTitle">
+
+        <!-- POPUP HEADER -->
+
+        <div class="pd-below-pass-header">
+
+            <div>
+                <h2 id="passStudentsTitle">
+                    Students Meeting the Pass Requirement
+                </h2>
+
+                <p>
+                    Students whose overall average marks are 35% or above,
+                    along with their class, division and average score.
+                </p>
+            </div>
+
+            <a href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}&show_pass_students=0&show_below_pass=0&show_high_scorers=0"
+               class="pd-modal-close"
+               aria-label="Close popup"
+               title="Close">
+                &times;
+            </a>
+
+        </div>
+
+
+        <!-- FILTERS AND STUDENT COUNT -->
+
+        <div class="pd-popup-controls-row">
+
+            <form method="get" class="pd-below-pass-filter">
+
+                <input type="hidden" name="year" value="{{ F.year }}">
+                <input type="hidden" name="group" value="{{ selected_group }}">
+                <input type="hidden" name="stream" value="{{ F.stream }}">
+                <input type="hidden" name="show_below_pass" value="0">
+                <input type="hidden" name="show_pass_students" value="1">
+                <input type="hidden" name="show_high_scorers" value="0">
+
+                <!-- CLASS FILTER -->
+
+                <label>
+                    Class
+
+                    <select name="pass_class"
+                            onchange="this.form.submit()">
+
+                        <option value="">All Classes</option>
+
+                        {% for c in pass_classes %}
+                            <option value="{{ c }}"
+                                {% if c|stringformat:"s" == selected_pass_class %}selected{% endif %}>
+                                Class {{ c }}
+                            </option>
+                        {% endfor %}
+
+                    </select>
+                </label>
+
+
+                <!-- DIVISION FILTER -->
+
+                <label>
+                    Division
+
+                    <select name="pass_division"
+                            onchange="this.form.submit()">
+
+                        <option value="">All Divisions</option>
+
+                        {% for d in pass_divisions %}
+                            <option value="{{ d }}"
+                                {% if d == selected_pass_division %}selected{% endif %}>
+                                Division {{ d }}
+                            </option>
+                        {% endfor %}
+
+                    </select>
+                </label>
+
+            </form>
+
+
+            <!-- STUDENT COUNT -->
+
+            <span class="pd-pass-student-count">
+                {{ pass_students|length }} Students
+            </span>
+
+        </div>
+
+
+        <!-- STUDENT TABLE -->
+
+        {% if pass_students %}
+
+        <div class="pd-table-wrapper">
+
+            <table class="pd-below-pass-data">
+
+                <thead>
+                    <tr>
+                        <th>Student Name</th>
+                        <th>Class</th>
+                        <th>Division</th>
+                        <th>Average %</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for student in pass_students %}
+
+                    <tr>
+
+                        <td>
+                            <a href="{% url 'principal:student_analysis' %}?year={{ F.year }}&cls={{ student.cls }}&div={{ student.div }}&stream={{ F.stream|urlencode }}&student={{ student.id }}">
+                                {{ student.name }}
+                            </a>
+                        </td>
+
+                        <td>{{ student.cls }}</td>
+                        <td>{{ student.div }}</td>
+
+                        <td>
+                            <span class="pd-pass-student-score">
+                                {{ student.average|floatformat:2 }}%
+                            </span>
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p>No passed students found for this class.</p>
+
+        {% endif %}
+
+    </section>
+
+</div>
+
+{% endif %}
+
+
+
+
+<!-- ==========================================
+     HIGH SCORERS POPUP
+========================================== -->
+
+{% if show_high_scorers %}
+
+<div class="pd-modal-backdrop">
+
+    <section class="pd-card pd-modal-card pd-high-scorers-table"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="highScorersTitle">
+
+        <div class="pd-below-pass-header">
+
+            <div>
+                <h2 id="highScorersTitle">High-Scoring Students</h2>
+                <p>
+                    Students whose overall average marks are 75% or above.
+                </p>
+            </div>
+
+            <a href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}&show_high_scorers=0&show_below_pass=0&show_pass_students=0"
+            class="pd-modal-close"
+            aria-label="Close popup">
+                &times;
+            </a>
+
+        </div>
+
+        <div class="pd-popup-controls-row">
+
+            <form method="get" class="pd-below-pass-filter">
+
+                <input type="hidden" name="year" value="{{ F.year }}">
+                <input type="hidden" name="group" value="{{ selected_group }}">
+                <input type="hidden" name="stream" value="{{ F.stream }}">
+                <input type="hidden" name="show_high_scorers" value="1">
+                <input type="hidden" name="show_below_pass" value="0">
+                <input type="hidden" name="show_pass_students" value="0">
+
+                <label>
+                    Class
+                    <select name="high_scorer_class" onchange="this.form.submit()">
+                        <option value="">All Classes</option>
+                        {% for c in high_scorer_classes %}
+                            <option value="{{ c }}"
+                                {% if c|stringformat:"s" == selected_high_scorer_class %}selected{% endif %}>
+                                Class {{ c }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+                <label>
+                    Division
+                    <select name="high_scorer_division" onchange="this.form.submit()">
+                        <option value="">All Divisions</option>
+                        {% for d in high_scorer_divisions %}
+                            <option value="{{ d }}"
+                                {% if d == selected_high_scorer_division %}selected{% endif %}>
+                                Division {{ d }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+            </form>
+
+            <span class="pd-high-scorer-count">
+                {{ high_scorers|length }} Students
+            </span>
+
+        </div>
+
+        {% if high_scorers %}
+
+        <div class="pd-table-wrapper">
+
+            <table class="pd-below-pass-data">
+
+                <thead>
+                    <tr>
+                        <th>Student Name</th>
+                        <th>Class</th>
+                        <th>Division</th>
+                        <th>Average %</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for student in high_scorers %}
+
+                    <tr>
+                        <td>
+                            <a href="{% url 'principal:student_analysis' %}?year={{ F.year }}&cls={{ student.cls }}&div={{ student.div }}&stream={{ F.stream|urlencode }}&student={{ student.id }}">
+                                {{ student.name }}
+                            </a>
+                        </td>
+
+                        <td>{{ student.cls }}</td>
+                        <td>{{ student.div }}</td>
+
+                        <td>
+                            <span class="pd-high-scorer-score">
+                                {{ student.average|floatformat:2 }}%
+                            </span>
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p>No students with an overall average of 75% or above found.</p>
+
+        {% endif %}
+
+    </section>
+
+</div>
+
+{% endif %}
+
+
+
+<!-- ==========================================
+     EMPTY STATE
+========================================== -->
+
+{% include "principal/_empty.html" %}
+
+
+
+<!-- ==========================================
+     CHARTS
+========================================== -->
+
+{% include "principal/_charts.html" %}
+
+
+
+<!-- ==========================================
+     SCHOOL PERFORMANCE INSIGHTS
+========================================== -->
+
+{% if insights %}
+
+<h2 class="pd-sec">School Performance Insights</h2>
+
+<div class="pd-grid pd-school-insights">
+
+    {% for t,b in insights %}
+
+        {% if t == "High scorers" %}
+
+            <div class="pd-card">
+
+                <h3>{{ t }}</h3>
+
+                <p>{{ b }}</p>
+
+                <a
+                    href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}&show_high_scorers=1&show_below_pass=0&show_pass_students=0"
+                    class="pd-kpi-view-link"
+                >
+                    Click here to view students
+                </a>
+
+            </div>
+
+        {% elif t == "Below pass" %}
+
+            <div class="pd-card">
+
+                <h3>{{ t }}</h3>
+
+                <p>{{ b }}</p>
+
+                <a
+                    href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}&show_below_pass=1&show_pass_students=0&show_high_scorers=0"
+                    class="pd-kpi-view-link"
+                >
+                    Click here to view students
+                </a>
+
+            </div>
+
+        {% endif %}
+
+    {% endfor %}
+
+</div>
+
+{% endif %}
+
+
+{% endblock %}

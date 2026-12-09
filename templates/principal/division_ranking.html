@@ -1,0 +1,74 @@
+{% extends "principal/base.html" %}
+
+{% block content %}
+
+{% include "principal/_filters.html" with require_class=True hide_division=True hide_student=True %}
+
+<div class="pd-division-ranking-kpis">
+    {% include "principal/_kpis.html" %}
+</div>
+
+{% include "principal/_empty.html" %}
+
+{% include "principal/_charts.html" %}
+
+{% if rows %}
+<section class="pd-card">
+
+    <h2>Division-wise Performance Ranking</h2>
+
+    <p class="pd-muted pd-table-description">
+        Displays the ranking of each division based on average marks,
+        along with student performance in individual subjects.
+    </p>
+
+    <div class="pd-tw">
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Division</th>
+                    <th>Average %</th>
+                    <th>Students</th>
+                    <th>≥ {{ high_mark }}%</th>
+                    <th>≥ 35% – &lt;{{ high_mark }}%</th>
+                    <th>&lt; {{ pass_mark }}%</th>
+
+                    {% for s in subjects %}
+                        <th>{{ s }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td>{{ r.rank }}</td>
+                    <td>{{ r.d }}</td>
+                    <td>{{ r.avg }}</td>
+                    <td>{{ r.n }}</td>
+                    <td>{{ r.high }}</td>
+                    <td>{{ r.middle }}</td>
+                    <td>{{ r.low }}</td>
+
+                    {% for c in r.cells %}
+                        <td>
+                            {% if c is None %}
+                                —
+                            {% else %}
+                                {{ c }}
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+    </div>
+
+</section>
+{% endif %}
+
+{% endblock %}

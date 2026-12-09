@@ -107,3 +107,25 @@ docs/_build/
 # Secrets / certificates
 *.pem
 *.key
+
+# Old virtual environments
+venv_old/
+
+# Project backups
+Horizon_before_principal.backup
+principal_backup_templates/
+
+# Celery temporary database files
+celerybeat-schedule.*
+celerybeat-schedule
+
+# Temporary files
+cls
+
+# Local database backups
+*.backup
+*.bak
+*.dump
+
+# Python environment
+venv_old/

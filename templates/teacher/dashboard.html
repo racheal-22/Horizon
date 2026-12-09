@@ -1,0 +1,79 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Teacher Dashboard | HORIZON</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap">
+    <link rel="stylesheet" href="{% static 'css/teacher.css' %}?v=4">
+</head>
+<body class="principal teacher">
+    <div class="pd-app-layout">
+        <aside class="pd-sidebar">
+            <div class="pd-brand">
+                <div class="pd-brand-logo">
+                    <img src="{% static 'icons/horizon.png' %}" alt="" class="pd-brand-icon">
+                </div>
+                <div class="pd-brand-text">
+                    <strong>Horizon</strong>
+                    <span>Teacher Dashboard</span>
+                </div>
+            </div>
+            <nav class="pd-sidebar-nav" aria-label="Main navigation">
+                <div class="pd-nav-section">
+                    {% for item in navigation %}
+                        <a class="pd-navlink{% if item.active %} is-active{% endif %}"
+                           href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>
+                            <span class="pd-nav-icon">
+                                <img src="{% static 'icons/'|add:item.icon %}" alt="" class="pd-nav-icon-img">
+                            </span>
+                            <span>{{ item.label }}</span>
+                        </a>
+                    {% endfor %}
+                </div>
+            </nav>
+        </aside>
+        <button type="button" class="pd-sidebar-overlay" id="pdSidebarOverlay"
+                aria-label="Close navigation"></button>
+        <div class="pd-workspace">
+            <header class="pd-header">
+                <div class="pd-header-left">
+                    <button type="button" class="pd-mobile-menu-btn" id="pdMobileMenuBtn"
+                            aria-label="Open navigation" aria-expanded="false">
+                        <span></span><span></span><span></span>
+                    </button>
+                    <h1>{% for item in navigation %}{% if item.active %}{{ item.label }}{% endif %}{% endfor %}</h1>
+                    <div class="pd-breadcrumb"><span>{{ teacher.name }}</span></div>
+                </div>
+                <div class="pd-header-right">
+                    <span class="pd-school">{{ teacher.school.name }}</span>
+                    <form method="post" action="{% url 'logout' %}" class="pd-logout">
+                        {% csrf_token %}
+                        <button type="submit" class="pd-btn pd-btn-out">Logout</button>
+                    </form>
+                </div>
+            </header>
+            <main class="pd-main">
+                {% if panel == "analysis" %}
+                    {% include "teacher/_student_analysis.html" %}
+                {% elif panel == "profile" %}
+                    {% include "teacher/_profile.html" %}
+                {% else %}
+                    <p class="pd-card pd-empty">This panel is coming soon.</p>
+                {% endif %}
+            </main>
+        </div>
+    </div>
+    {% if charts %}
+        {{ charts|json_script:"pd-charts" }}
+        <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    {% endif %}
+    <script defer src="{% static 'js/principal.js' %}?v=7"></script>
+    {% if panel == "analysis" or panel == "profile" %}
+        <script defer src="{% static 'js/teacher.js' %}?v=2"></script>
+    {% endif %}
+</body>
+</html>

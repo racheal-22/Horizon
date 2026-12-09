@@ -1,0 +1,796 @@
+
+{% extends "principal/base.html" %}
+
+{% load static %}
+
+{% block title %}Student Analysis{% endblock %}
+
+{% block content %}
+
+<div class="pd-student-analysis-page">
+
+    <!-- FILTERS -->
+    {% include "principal/_filters.html" with students_filter=True hide_subject_type_filter=True %}
+
+    {% include "principal/_empty.html" %}
+
+    {% if student %}
+
+    <div class="pd-student-dashboard">
+
+        <!-- STUDENT PROFILE -->
+        <section class="pd-student-profile">
+
+            <div class="pd-profile-identity">
+
+                <div class="pd-profile-avatar">
+                    {{ student.name|first|upper }}
+                </div>
+
+                <div class="pd-profile-details">
+
+                    <h2>{{ student.name }}</h2>
+
+                    <div class="pd-profile-meta">
+
+                        <span> Std {{ student.class }}</span>
+
+                        <span> Div {{ student.division }}</span>
+
+                        {% for y in years %}
+                            {% if y.id|stringformat:"s" == F.year %}
+                                <span> {{ y.name }}</span>
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if student.roll %}
+                            <span> Roll No: {{ student.roll }}</span>
+                        {% endif %}
+
+                        <span> Achievements: {{ achievements|length }}</span>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- PROFILE PROGRESS -->
+            <div class="pd-profile-metrics">
+
+                <div class="pd-profile-metric">
+
+                    <div class="pd-profile-metric-heading">
+                        <span>Overall Score</span>
+
+                        <strong>
+                            {% if overall is None %}
+                                —
+                            {% else %}
+                                {{ overall|floatformat:1 }}%
+                            {% endif %}
+                        </strong>
+                    </div>
+
+                    <div class="pd-profile-progress-track">
+                        <div class="pd-profile-progress-fill pd-fill-score"
+                             style="width:{{ overall|default_if_none:0 }}%">
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="pd-profile-metric">
+
+                    <div class="pd-profile-metric-heading">
+                        <span>Attendance</span>
+
+                        <strong>
+                            {% if attendance_pct is None %}
+                                —
+                            {% else %}
+                                {{ attendance_pct|floatformat:1 }}%
+                            {% endif %}
+                        </strong>
+                    </div>
+
+                    <div class="pd-profile-progress-track">
+                        <div class="pd-profile-progress-fill pd-fill-attendance"
+                             style="width:{{ attendance_pct|default_if_none:0 }}%">
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- FOUR KPI CARDS -->
+        <section class="pd-student-kpis">
+
+            <article class="pd-student-kpi pd-kpi-blue">
+
+                <div class="pd-student-kpi-top">
+
+                    <span class="pd-student-kpi-label">Overall Score</span>
+                </div>
+
+                <strong class="pd-student-kpi-value">
+                    {% if overall is None %}
+                        —
+                    {% else %}
+                        {{ overall|floatformat:1 }}%
+                    {% endif %}
+                </strong>
+
+            </article>
+
+            <article class="pd-student-kpi pd-kpi-green">
+
+                <div class="pd-student-kpi-top">
+
+                    <span class="pd-student-kpi-label">Attendance</span>
+                </div>
+
+                <strong class="pd-student-kpi-value">
+                    {% if attendance_pct is None %}
+                        —
+                    {% else %}
+                        {{ attendance_pct|floatformat:1 }}%
+                    {% endif %}
+                </strong>
+
+            </article>
+
+            <article class="pd-student-kpi pd-kpi-amber">
+
+                <div class="pd-student-kpi-top">
+
+                    <span class="pd-student-kpi-label">Achievements</span>
+                </div>
+
+                <strong class="pd-student-kpi-value">
+                    {{ achievements|length }}
+                </strong>
+
+            </article>
+
+            <article class="pd-student-kpi pd-kpi-purple">
+
+                <div class="pd-student-kpi-top">
+
+                    <span class="pd-student-kpi-label">Project Participation</span>
+                </div>
+
+                <strong class="pd-student-kpi-value">
+                    {{ project_data.project_count|default:0 }}
+                </strong>
+
+            </article>
+
+        </section>
+
+        <!-- FIRST ROW: THREE CARDS -->
+        <section class="pd-dashboard-grid pd-dashboard-grid-top">
+
+            <!-- OVERVIEW -->
+            <article class="pd-dashboard-card pd-overview-card">
+
+                <div class="pd-dashboard-card-heading">
+                    <h3>Overview</h3>
+                </div>
+
+                <div class="pd-overview-layout">
+
+                    <!-- DOUGHNUT CHART -->
+                    <div class="pd-overview-chart-wrap">
+
+                        {% if chart_overview_available %}
+
+                            <canvas id="student-overview-chart"></canvas>
+
+                            <div class="pd-overview-chart-center">
+
+                                <strong>
+                                    {{ overall|floatformat:1 }}%
+                                </strong>
+
+                                <span>Overall Score</span>
+
+                            </div>
+
+                        {% else %}
+
+                            <p class="pd-chart-empty">No score data</p>
+
+                        {% endif %}
+
+                    </div>
+
+                    <!-- OVERVIEW DETAILS -->
+                    <div class="pd-overview-facts">
+
+                        <div class="pd-overview-fact">
+                            <span class="pd-fact-icon green">   <img src="{% static 'icons/top subject.png' %}"
+                                                                    alt=""
+                                                                    class="pd-fact-icon-img"></span>
+
+                            <div>
+                                <strong>Top Subject</strong>
+
+                                {% if overview_top_subject %}
+                                    <p>
+                                        {{ overview_top_subject.name }}
+                                        - {{ overview_top_subject.percentage|floatformat:1 }}%
+                                    </p>
+                                {% else %}
+                                    <p>—</p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="pd-overview-fact">
+                            <span class="pd-fact-icon amber"><img src="{% static 'icons/weak subject.png' %}"
+                                                                    alt=""
+                                                                    class="pd-fact-icon-img"></span>
+
+                            <div>
+                                <strong>Weak Subject</strong>
+
+                                {% if overview_weak_subject %}
+                                    <p>
+                                        {{ overview_weak_subject.name }}
+                                        - {{ overview_weak_subject.percentage|floatformat:1 }}%
+                                    </p>
+                                {% else %}
+                                    <p>—</p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="pd-overview-fact">
+                            <span class="pd-fact-icon blue"><img src="{% static 'icons/up.png' %}"
+                                                                    alt=""
+                                                                    class="pd-fact-icon-img"></span>
+
+                            <div>
+                                <strong>Most Improved</strong>
+
+                                {% if overview_improving_subject %}
+                                    <p>
+                                        {{ overview_improving_subject.subject }}
+                                        - {{ overview_improving_subject.five_year_growth|floatformat:1 }} pp
+                                    </p>
+                                {% else %}
+                                    <p>—</p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="pd-overview-fact">
+                            <span class="pd-fact-icon red"><img src="{% static 'icons/down.png' %}"
+                                                                    alt=""
+                                                                    class="pd-fact-icon-img"></span>
+
+                            <div>
+                                <strong>Least Growth</strong>
+
+                                {% if overview_declining_subject %}
+                                    <p>
+                                        {{ overview_declining_subject.subject }}
+                                        - {{ overview_declining_subject.five_year_growth|floatformat:1 }} pp
+                                    </p>
+                                {% else %}
+                                    <p>No decline detected</p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </article>
+
+            <!-- SUBJECT PERFORMANCE -->
+            <article class="pd-dashboard-card pd-subject-card">
+
+                <div class="pd-dashboard-card-heading">
+                    <h3>Subject Performance</h3>
+                </div>
+
+                <p class="pd-card-subtitle">
+                    Average percentage by subject
+                </p>
+
+                <div class="pd-subject-chart-wrap">
+
+                    {% if chart_subject_available %}
+
+                        <canvas id="student-subject-performance-chart"></canvas>
+
+                    {% else %}
+
+                        <p class="pd-chart-empty">
+                            No subject performance data available.
+                        </p>
+
+                    {% endif %}
+
+                </div>
+
+            </article>
+
+            <!-- AI SUMMARY -->
+            <article class="pd-dashboard-card pd-ai-summary-card">
+
+                <div class="pd-dashboard-card-heading">
+                    <h3>AI Summary</h3>
+                </div>
+
+                {% if ai_summary %}
+
+                    <p class="pd-ai-summary-intro">
+                        {{ ai_summary_intro }}
+                    </p>
+
+                    <div class="pd-ai-summary-content">
+
+                        {% for item in ai_summary %}
+
+                            <p>
+                                <strong>{{ item.label }}:</strong>
+                                {{ item.text }}
+                            </p>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% else %}
+
+                    <p class="pd-chart-empty">
+                        AI summary is not available for this student.
+                    </p>
+
+                {% endif %}
+
+            </article>
+
+        </section>
+
+        <!-- SECOND ROW: THREE CARDS -->
+        <section class="pd-dashboard-grid pd-dashboard-grid-bottom">
+
+            <!-- LEARNING SCHEMA -->
+            <article class="pd-dashboard-card pd-learning-card">
+
+                <div class="pd-dashboard-card-heading">
+                    <h3>Learning Schema</h3>
+                </div>
+
+                <!-- LIBRARY ACTIVITY -->
+                <div class="pd-learning-item">
+
+                    <span class="pd-learning-icon"><img src="{% static 'icons/library.png' %}"
+                                                                    alt=""
+                                                                    class="pd-learning-icon-img"></span>
+
+                    <div>
+                        {% if library_data.is_reader %}
+
+                            <strong>Library Activity</strong>
+
+                            <p>
+                                {{ library_data.total_books }} books issued.
+                                {{ library_data.active_books }} currently not returned.
+                            </p>
+
+                        {% else %}
+
+                            <strong>No Library Activity Yet</strong>
+
+                            <p>{{ library_data.suggestion }}</p>
+
+                        {% endif %}
+                    </div>
+
+                </div>
+
+                <!-- WHY IT MATTERS -->
+                <div class="pd-learning-item pd-learning-blue">
+
+                    <span class="pd-learning-icon"><img src="{% static 'icons/why_it_matters.png' %}"
+                                                                    alt=""
+                                                                    class="pd-learning-icon-img"></span>
+
+                    <div>
+                        <strong>Why it matters</strong>
+
+                        <p>
+                            Regular reading improves vocabulary,
+                            comprehension and academic performance.
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- GETTING STARTED -->
+                <div class="pd-learning-item pd-learning-green">
+
+                    <span class="pd-learning-icon"><img src="{% static 'icons/getting_started.png' %}"
+                                                                    alt=""
+                                                                    class="pd-learning-icon-img"></span>
+
+                    <div>
+                        <strong>Getting started</strong>
+
+                        <p>
+                            Try one book per month in an area
+                            the student already enjoys.
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- HOW TO ISSUE A BOOK -->
+                <div class="pd-learning-item pd-learning-violet">
+
+                    <span class="pd-learning-icon"><img src="{% static 'icons/library building.png' %}"
+                                                                    alt=""
+                                                                    class="pd-learning-icon-img"></span>
+
+                    <div>
+                        <strong>How to issue a book</strong>
+
+                        <p>
+                            Visit the school library with the student diary.
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- PROJECT PARTICIPATION -->
+                <div class="pd-learning-project-count">
+
+                    <strong>Project participation</strong>
+
+                    <span>
+                        {{ project_data.project_count|default:0 }} projects
+                    </span>
+
+                </div>
+
+            </article>
+
+            <!-- ACHIEVEMENT -->
+            <article class="pd-dashboard-card pd-achievement-card">
+
+                <div class="pd-dashboard-card-heading">
+
+                    <h3>Achievement</h3>
+                </div>
+
+                {% if overview_achievements or project_data.projects %}
+
+                    <div class="pd-achievement-content">
+
+                        <div class="pd-achievement-hero-icon">
+                            <img src="{% static 'icons/achievements.png' %}"
+                                alt=""
+                                class="pd-achievement-hero-img">
+                        </div>
+
+                        <strong>Beyond Curriculum</strong>
+
+                        <p>
+                            {{ overview_achievements|length }} achievements
+                            and {{ project_data.project_count|default:0 }}
+                            projects recorded.
+                        </p>
+
+                        {% if participation_areas %}
+
+                            <div class="pd-achievement-tags">
+
+                                {% for area in participation_areas %}
+                                    <span>{{ area }}</span>
+                                {% endfor %}
+
+                            </div>
+
+                        {% endif %}
+
+                        {% if latest_project %}
+
+                            <div class="pd-achievement-entry">
+
+                                <strong>{{ latest_project.title }}</strong>
+
+                                <p>
+                                    {{ latest_project.type }}
+                                    {% if latest_project.date %}
+                                        · {{ latest_project.date }}
+                                    {% endif %}
+                                </p>
+
+                            </div>
+
+                        {% elif latest_achievement %}
+
+                            <div class="pd-achievement-entry">
+
+                                <strong>{{ latest_achievement.title }}</strong>
+
+                                <p>
+                                    {{ latest_achievement.category }}
+                                    {% if latest_achievement.date %}
+                                        · {{ latest_achievement.date }}
+                                    {% endif %}
+                                </p>
+
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+                {% else %}
+
+                    <div class="pd-achievement-empty">
+
+                        <div class="pd-achievement-hero-icon"><img src="{% static 'icons/achievements.png' %}"
+                                alt=""
+                                class="pd-achievement-hero-img"></div>
+
+                        <strong>No achievements recorded</strong>
+
+                        <p>
+                            Achievements and projects will appear here
+                            when records are available.
+                        </p>
+
+                    </div>
+
+                {% endif %}
+
+            </article>
+
+            <!-- PARENT DETAILS -->
+            <article class="pd-dashboard-card pd-parent-card">
+
+                <div class="pd-dashboard-card-heading">
+                    <h3>Parent Details</h3>
+                </div>
+
+                {% if parent %}
+
+                    <div class="pd-parent-detail-row">
+                        <span>Father</span>
+                        <strong>{{ parent.father_name|default:"—" }}</strong>
+                    </div>
+
+                    <div class="pd-parent-detail-row">
+                        <span>Father's phone</span>
+                        <strong>{{ parent.f_mobile|default:"—" }}</strong>
+                    </div>
+
+                    <div class="pd-parent-detail-row">
+                        <span>Mother</span>
+                        <strong>{{ parent.mother_name|default:"—" }}</strong>
+                    </div>
+
+                    <div class="pd-parent-detail-row">
+                        <span>Mother's phone</span>
+                        <strong>{{ parent.m_mobile|default:"—" }}</strong>
+                    </div>
+
+                {% else %}
+
+                    <p class="pd-muted">
+                        No parent details available.
+                    </p>
+
+                {% endif %}
+
+            </article>
+
+        </section>
+
+        <!-- THIRD ROW: FULL-WIDTH SCHOLASTIC JOURNEY -->
+        <section class="pd-dashboard-grid pd-dashboard-grid-scholastic">
+
+            <article class="pd-dashboard-card pd-scholastic-card">
+
+                <div class="pd-scholastic-title-row">
+                    <span class="pd-scholastic-title-icon"><img src="{% static 'icons/horizon.png' %}"
+                                                                alt=""
+                                                                class="pd-scholastic-icon-img"></span>
+                    <h3 class="pd-scholastic-heading">Scholastic Journey</h3>
+                </div>
+
+                <!-- SUMMARY KPIs -->
+                <div class="pd-scholastic-kpis">
+
+                    <div class="pd-scholastic-kpi pd-growth-kpi">
+                        <span>Highest Growth</span>
+
+                        {% if scholastic_top_growth %}
+                            <strong>
+                                {{ scholastic_top_growth.subject }}
+                                +{{ scholastic_top_growth.five_year_growth|floatformat:2 }}%
+                            </strong>
+                            <small>
+                                {{ scholastic_top_growth.first_score|floatformat:2 }}%
+                                → {{ scholastic_top_growth.current_score|floatformat:2 }}%
+                            </small>
+                        {% else %}
+                            <strong>—</strong>
+                            <small>No growth data yet</small>
+                        {% endif %}
+                    </div>
+
+                    <div class="pd-scholastic-kpi pd-decline-kpi">
+                        <span>Biggest Decline</span>
+
+                        {% if scholastic_biggest_decline %}
+                            <strong>
+                                {{ scholastic_biggest_decline.subject }}
+                                {{ scholastic_biggest_decline.five_year_growth|floatformat:2 }}%
+                            </strong>
+                            <small>
+                                {{ scholastic_biggest_decline.first_score|floatformat:2 }}%
+                                → {{ scholastic_biggest_decline.current_score|floatformat:2 }}%
+                            </small>
+                        {% else %}
+                            <strong>—</strong>
+                            <small>No decline detected</small>
+                        {% endif %}
+                    </div>
+
+                    <div class="pd-scholastic-kpi pd-improved-kpi">
+                        <span>Improved Subjects</span>
+                        <strong class="pd-scholastic-count">
+                            {{ scholastic_improved_count|default:0 }}
+                        </strong>
+                        <small>
+                            out of {{ scholastic_total_subjects|default:0 }} tracked
+                        </small>
+                    </div>
+
+                    <div class="pd-scholastic-kpi pd-remedial-kpi">
+
+                        <span>Subjects Requiring Remedial</span>
+
+                        <strong class="pd-scholastic-count">
+                            {{ scholastic_remedial_sessions|default:0 }}
+                        </strong>
+
+                        {% if scholastic_remedial_subjects %}
+
+                            <ul class="pd-remedial-subject-list">
+                                {% for subject in scholastic_remedial_subjects %}
+                                    <li>{{ subject }}</li>
+                                {% endfor %}
+                            </ul>
+
+                        {% else %}
+
+                            <small>No remedial support required</small>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                <!-- KEY INSIGHTS AND SUBJECT SCORE JOURNEY -->
+                <div class="pd-scholastic-content">
+
+                    <div class="pd-scholastic-insights">
+                        <h4>Key Insights</h4>
+
+                        {% for insight in scholastic_insights %}
+                            <div class="pd-scholastic-insight pd-insight-{{ insight.tone }}">
+                                <span class="pd-scholastic-insight-icon">
+
+                                    {% if insight.icon == "📈" %}
+                                        <img src="{% static 'icons/up.png' %}" alt="">
+
+                                    {% elif insight.icon == "📉" %}
+                                        <img src="{% static 'icons/down.png' %}" alt="">
+
+                                    {% elif insight.icon == "⚠️" %}
+                                        <img src="{% static 'icons/weak subject.png' %}" alt="">
+
+                                    {% elif insight.icon == "🌟" %}
+                                        <img src="{% static 'icons/star.png' %}" alt="">
+
+                                    {% elif insight.icon == "🔴" %}
+                                        <img src="{% static 'icons/risk.png' %}" alt="">
+
+                                    {% endif %}
+
+                                </span>
+
+                                <div>
+                                    <strong>{{ insight.title }}</strong>
+                                    <p>{{ insight.detail }}</p>
+                                </div>
+                            </div>
+                        {% empty %}
+                            <p class="pd-muted">
+                                No key insights available for this academic period.
+                            </p>
+                        {% endfor %}
+                    </div>
+
+                    <div class="pd-subject-journey">
+                        <h4>Subject Score Journey</h4>
+
+                        {% for s in scholastic_subjects %}
+                            <div class="pd-journey-row">
+
+                                <div class="pd-journey-subject" title="{{ s.subject }}">
+                                    {{ s.subject }}
+                                </div>
+
+                                <div class="pd-journey-track">
+                                    <span
+                                        class="{% if s.trend == 'Strong Growth' or s.trend == 'Improving' %}pd-journey-growing{% elif s.trend == 'Declining' %}pd-journey-declining{% else %}pd-journey-stable{% endif %}"
+                                        style="width:{{ s.current_score }}%">
+                                    </span>
+                                </div>
+
+                                <strong class="pd-journey-score">
+                                    {{ s.current_score|floatformat:2 }}%
+                                </strong>
+
+                                <span class="pd-journey-trend
+                                    {% if s.trend == 'Strong Growth' or s.trend == 'Improving' %}
+                                        is-growing
+                                    {% elif s.trend == 'Declining' %}
+                                        is-declining
+                                    {% else %}
+                                        is-stable
+                                    {% endif %}">
+                                    {% if s.trend == "Strong Growth" or s.trend == "Improving" %}
+                                         ↑
+                                    {% elif s.trend == "Declining" %}
+                                         ↓
+                                    {% else %}
+                                         →
+                                    {% endif %}
+                                </span>
+
+                                <span class="pd-journey-history">
+                                    {% if s.first_score != s.current_score %}
+                                        {{ s.first_score|floatformat:2 }}%
+                                        → {{ s.current_score|floatformat:2 }}%
+                                    {% else %}
+                                        Current: {{ s.current_score|floatformat:2 }}%
+                                    {% endif %}
+                                </span>
+
+                            </div>
+                        {% empty %}
+                            <p class="pd-muted">
+                                No subject score history available.
+                            </p>
+                        {% endfor %}
+                    </div>
+
+                </div>
+
+            </article>
+
+        </section>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

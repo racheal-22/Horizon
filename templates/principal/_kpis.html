@@ -1,0 +1,41 @@
+{% if kpis %}
+<div class="pd-grid pd-kpis">
+
+    {% for k in kpis %}
+
+        <div class="pd-card pd-kpi {{ k.tone }}">
+
+            <p class="pd-kl">{{ k.label }}</p>
+            <p class="pd-kv">{{ k.value }}</p>
+
+            <p class="pd-ks">
+                {{ k.sub }}
+
+                {% if k.label == "Overall Pass Percentage" and enable_pass_rate_drilldown %}
+
+                    <a href="?year={{ F.year }}&group={{ selected_group|urlencode }}&stream={{ F.stream|urlencode }}{% if F.exam %}&exam={{ F.exam }}{% endif %}&show_pass_students=1&show_below_pass=0&show_high_scorers=0"
+                       class="pd-kpi-view-link">
+
+                        Click here to view students
+
+                    </a>
+
+                {% endif %}
+            </p>
+
+            {% if k.show_categories %}
+                <ul class="pd-kpi-category-list">
+                    {% for category in k.categories %}
+                        <li>{{ category }}</li>
+                    {% empty %}
+                        <li>No category names recorded</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+        </div>
+
+    {% endfor %}
+
+</div>
+{% endif %}

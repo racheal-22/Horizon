@@ -1,7 +1,11 @@
 from django.core.management.base import BaseCommand
-from django.db import connections
+from django.db import connections, transaction
+from django.db.utils import OperationalError
 from django.utils import timezone
 import json
+import time
+import traceback
+import re
 
 from app.models import (
     AttendanceSession,
@@ -108,6 +112,7 @@ class Command(BaseCommand):
     # SCHOOL + ACADEMIC YEARS
     # ==========================================
 
+
     def sync_school_data(self):
 
         self.stdout.write(
@@ -116,10 +121,36 @@ class Command(BaseCommand):
             )
         )
 
-        query = """
+        # ----------------------------------
+        # FETCH SCHOOL DETAILS
+        # ----------------------------------
+
+        school_query = """
+            SELECT
+                school_id,
+                institute_name,
+                short_name
+            FROM school_settings
+        """
+
+        school_rows = []
+
+        for chunk in self.fetch_in_chunks(school_query):
+            school_rows.extend(chunk)
+
+        if not school_rows:
+            self.stdout.write(
+                self.style.ERROR("No school records found")
+            )
+            return None
+
+        # ----------------------------------
+        # FETCH ADDRESS AND ACADEMIC YEARS
+        # ----------------------------------
+
+        academic_query = """
             SELECT
                 institute_name,
-                short_name,
                 address,
                 academic_yr,
                 academic_yr_from,
@@ -128,108 +159,107 @@ class Command(BaseCommand):
             FROM settings
         """
 
-        all_rows = []
+        academic_rows = []
 
-        for chunk in self.fetch_in_chunks(query):
+        for chunk in self.fetch_in_chunks(academic_query):
+            academic_rows.extend(chunk)
 
+        # ----------------------------------
+        # CREATE / UPDATE SCHOOL
+        # ----------------------------------
+
+        school_row = school_rows[0]
+
+        short_name = school_row["short_name"]
+
+        if not short_name:
             self.stdout.write(
-                f"Fetched {len(chunk)} settings rows"
+                self.style.ERROR("School short name is empty")
             )
-
-            all_rows.extend(chunk)
-
-        school_obj = None
-
-        # =================================
-        # CREATE SCHOOL
-        # =================================
-
-        for row in all_rows:
-
-            try:
-
-                if row["short_name"]:
-
-                    school_obj, created = School.objects.update_or_create(
-
-                        short_name=row["short_name"],
-
-                        defaults={
-                            "name": row["institute_name"],
-                            "address": row["address"] or "",
-                            "city": "",
-                            "state": "",
-                            "country": ""
-                        }
-                    )
-
-                    action = "INSERT" if created else "UPDATE"
-
-                    self.stdout.write(
-                        self.style.SUCCESS(
-                            f"School {action} : {row['short_name']}"
-                        )
-                    )
-
-                    self.log_sync(
-                        school=school_obj,
-                        source_table="settings",
-                        source_primary_id=row["short_name"],
-                        target_table="schools",
-                        target_primary_id=school_obj.id,
-                        action=action,
-                        status="SUCCESS"
-                    )
-
-                    break
-
-            except Exception as e:
-
-                self.stdout.write(
-                    self.style.ERROR(
-                        f"School sync failed : {str(e)}"
-                    )
-                )
-
-                self.log_sync(
-                    school=school_obj,
-                    source_table="settings",
-                    source_primary_id=row.get("short_name", ""),
-                    target_table="schools",
-                    target_primary_id=0,
-                    action="INSERT",
-                    status="FAILED",
-                    error_message=str(e)
-                )
-
-        if not school_obj:
             return None
 
-        # =================================
-        # ACADEMIC YEARS
-        # =================================
+        address = (
+            academic_rows[0]["address"]
+            if academic_rows else ""
+        )
 
-        for row in all_rows:
+        try:
+
+            school_obj, created = School.objects.update_or_create(
+
+                short_name=short_name,
+
+                defaults={
+                    "name": school_row["institute_name"],
+                    "address": address or "",
+                    "city": "",
+                    "state": "",
+                    "country": ""
+                }
+            )
+
+            action = "INSERT" if created else "UPDATE"
+
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"School {action}: {short_name}"
+                )
+            )
+
+            self.log_sync(
+                school=school_obj,
+                source_table="school_settings",
+                source_primary_id=school_row["school_id"],
+                target_table="schools",
+                target_primary_id=school_obj.id,
+                action=action,
+                status="SUCCESS"
+            )
+
+        except Exception as e:
+
+            self.stdout.write(
+                self.style.ERROR(
+                    f"School sync failed: {str(e)}"
+                )
+            )
+
+            traceback.print_exc()
+            raise
+
+        # ----------------------------------
+        # CREATE / UPDATE ACADEMIC YEARS
+        # ----------------------------------
+
+        for row in academic_rows:
 
             try:
 
                 if row["academic_yr"]:
 
-                    academic_year_obj, created = AcademicYear.objects.update_or_create(
-                        school=school_obj,
-                        name=row["academic_yr"],
-                        defaults={
-                            "start_date": row["academic_yr_from"],
-                            "end_date": row["academic_yr_to"],
-                            "is_active": str(row["active"]).upper() == "Y"
-                        }
+                    academic_year_obj, created = (
+                        AcademicYear.objects.update_or_create(
+
+                            school=school_obj,
+
+                            name=row["academic_yr"],
+
+                            defaults={
+                                "start_date": row["academic_yr_from"],
+                                "end_date": row["academic_yr_to"],
+                                "is_active": (
+                                    str(row["active"]).upper() == "Y"
+                                )
+                            }
+                        )
                     )
 
                     action = "INSERT" if created else "UPDATE"
 
                     self.stdout.write(
                         self.style.SUCCESS(
-                            f"Academic Year {action} : {row['academic_yr']}"
+                            f"Academic Year {action}: "
+                            f"{row['academic_yr']}"
                         )
                     )
 
@@ -247,7 +277,7 @@ class Command(BaseCommand):
 
                 self.stdout.write(
                     self.style.ERROR(
-                        f"Academic year sync failed : {str(e)}"
+                        f"Academic year sync failed: {str(e)}"
                     )
                 )
 
@@ -269,6 +299,7 @@ class Command(BaseCommand):
         )
 
         return school_obj
+
 
     # ==========================================
     # USERS
@@ -762,9 +793,7 @@ class Command(BaseCommand):
     def sync_classes(self, school_obj):
 
         self.stdout.write(
-            self.style.WARNING(
-                "Starting classes sync..."
-            )
+            self.style.WARNING("Starting classes sync...")
         )
 
         query = """
@@ -779,10 +808,16 @@ class Command(BaseCommand):
         """
 
         department_map = {
-
             dept.source_department_id: dept
-
             for dept in Department.objects.filter(
+                school=school_obj
+            )
+        }
+
+        # Load existing classes once
+        existing_classes = {
+            cls.source_class_id: cls
+            for cls in Class.objects.filter(
                 school=school_obj
             )
         }
@@ -792,109 +827,192 @@ class Command(BaseCommand):
             classes_to_create = []
             classes_to_update = []
 
-            existing_classes = {
-
-                cls.source_class_id: cls
-
-                for cls in Class.objects.filter(
-                    school=school_obj
-                )
-            }
+            success_logs = []
+            failed_logs = []
 
             for row in chunk:
 
+                source_id = row["class_id"]
+
                 try:
 
-                    department_obj = department_map.get(
-                        row["department_id"]
+                    department_id = row["department_id"]
+
+                    department_obj = (
+                        department_map.get(department_id)
+                        if department_id is not None
+                        else None
+                    )
+
+                    # Validate department mapping
+                    if (
+                        department_id is not None
+                        and department_obj is None
+                    ):
+                        raise ValueError(
+                            f"Department mapping not found for "
+                            f"department_id={department_id}"
+                        )
+
+                    # Extract stream directly from class name
+                    stream_name = self.extract_stream(
+                        row["name"]
                     )
 
                     existing_class = existing_classes.get(
-                        row["class_id"]
+                        source_id
                     )
 
                     if existing_class:
 
                         existing_class.name = row["name"]
                         existing_class.department = department_obj
+                        existing_class.stream = stream_name
 
                         classes_to_update.append(
                             existing_class
                         )
 
-                        action = "UPDATE"
+                        success_logs.append({
+                            "source_id": source_id,
+                            "target_id": existing_class.pk,
+                            "action": "UPDATE"
+                        })
 
                     else:
 
                         class_obj = Class(
-
                             school=school_obj,
-
-                            source_class_id=row[
-                                "class_id"
-                            ],
-
+                            source_class_id=source_id,
                             name=row["name"],
-
-                            department=department_obj
+                            department=department_obj,
+                            stream=stream_name
                         )
 
-                        classes_to_create.append(
-                            class_obj
-                        )
+                        classes_to_create.append(class_obj)
 
-                        action = "INSERT"
+                        # Update in-memory mapping
+                        existing_classes[source_id] = class_obj
 
-                    self.log_sync(
-                        school=school_obj,
-                        source_table="class",
-                        source_primary_id=row[
-                            "class_id"
-                        ],
-                        target_table="class",
-                        target_primary_id=0,
-                        action=action,
-                        status="SUCCESS"
-                    )
+                        success_logs.append({
+                            "source_id": source_id,
+                            "target_id": None,
+                            "action": "INSERT"
+                        })
 
                 except Exception as e:
 
+                    failed_logs.append({
+                        "source_id": source_id,
+                        "error": str(e)
+                    })
+
+            # Database writes
+            try:
+
+                with transaction.atomic():
+
+                    # CREATE new classes
+                    if classes_to_create:
+
+                        Class.objects.bulk_create(
+                            classes_to_create,
+                            batch_size=self.BATCH_SIZE
+                        )
+
+                    # UPDATE existing classes
+                    if classes_to_update:
+
+                        Class.objects.bulk_update(
+                            classes_to_update,
+                            [
+                                "name",
+                                "department",
+                                "stream"
+                            ],
+                            batch_size=self.BATCH_SIZE
+                        )
+
+                # Log SUCCESS only after transaction commits
+                for log in success_logs:
+
+                    target_id = log["target_id"]
+
+                    if target_id is None:
+
+                        target_id = existing_classes[
+                            log["source_id"]
+                        ].pk
+
                     self.log_sync(
                         school=school_obj,
                         source_table="class",
-                        source_primary_id=row.get(
-                            "class_id", ""
-                        ),
+                        source_primary_id=log["source_id"],
                         target_table="class",
-                        target_primary_id=0,
-                        action="INSERT",
+                        target_primary_id=target_id or 0,
+                        action=log["action"],
+                        status="SUCCESS"
+                    )
+
+            except Exception as e:
+
+                # Remove unsaved classes from in-memory mapping
+                # if the database transaction failed
+                for class_obj in classes_to_create:
+
+                    existing_classes.pop(
+                        class_obj.source_class_id,
+                        None
+                    )
+
+                # Log database write failures
+                for log in success_logs:
+
+                    self.log_sync(
+                        school=school_obj,
+                        source_table="class",
+                        source_primary_id=log["source_id"],
+                        target_table="class",
+                        target_primary_id=log["target_id"] or 0,
+                        action=log["action"],
                         status="FAILED",
                         error_message=str(e)
                     )
 
-            if classes_to_create:
+                # Log individual record failures
+                for log in failed_logs:
 
-                Class.objects.bulk_create(
-                    classes_to_create,
-                    batch_size=self.BATCH_SIZE
-                )
+                    self.log_sync(
+                        school=school_obj,
+                        source_table="class",
+                        source_primary_id=log["source_id"],
+                        target_table="class",
+                        target_primary_id=0,
+                        action="INSERT",
+                        status="FAILED",
+                        error_message=log["error"]
+                    )
 
-            if classes_to_update:
-
-                Class.objects.bulk_update(
-                    classes_to_update,
-                    [
-                        "name",
-                        "department"
-                    ],
-                    batch_size=self.BATCH_SIZE
-                )
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                "Classes sync completed"
+            self.stdout.write(
+                self.style.SUCCESS("Classes sync completed")
             )
+
+
+
+    def extract_stream(self, class_name):
+
+        class_name = str(class_name or "").strip()
+
+        match = re.match(
+            r"^(11|12)\s*[-–—]\s*(.+?)\s*$",
+            class_name,
+            flags=re.IGNORECASE
         )
+
+        if match:
+            return match.group(2).strip()
+
+        return ""
 
     # ==========================================
     # DIVISIONS
@@ -1090,7 +1208,7 @@ class Command(BaseCommand):
                 academic_yr
             FROM department_special_role
         """
-#removed the school id 
+#removed the school id
         department_map = {
 
             dept.source_department_id: dept
@@ -1112,7 +1230,7 @@ class Command(BaseCommand):
         }
 
         school_instance = school_obj
-      
+
 
         for chunk in self.fetch_in_chunks(query):
 
@@ -1780,14 +1898,14 @@ class Command(BaseCommand):
                 SubjectMaster.objects.bulk_update(
                     subjects_to_update,
                     [
-                        
+
                         "name",
                         "subject_type"
                     ],
                     batch_size=self.BATCH_SIZE
                 )
 
-            
+
 
     def sync_subjects(self,school_obj):
 
@@ -1966,7 +2084,7 @@ class Command(BaseCommand):
                 Subject.objects.bulk_update(
                     subjects_to_update,
                     [
-                        
+
                         "subject_master",
                         "class_ref",
                         "division",
@@ -2080,7 +2198,7 @@ class Command(BaseCommand):
                     ],
                     batch_size=self.BATCH_SIZE
                 )
-    
+
 
     def sync_subject_report_cards(self,school_obj):
 
@@ -2406,8 +2524,8 @@ class Command(BaseCommand):
                     ],
                     batch_size=self.BATCH_SIZE
                 )
-        
-        
+
+
     def sync_exam_subjects(self, school_obj):
 
         query = """
@@ -2720,7 +2838,7 @@ class Command(BaseCommand):
 
                     continue
 
-                  
+
 
                 for (
                     marks_heading_id,
@@ -3282,7 +3400,7 @@ class Command(BaseCommand):
 
 
     def sync_teacher_attendance(self,school_obj):
-       
+
 
         query="""
             SELECT
@@ -3656,4 +3774,3 @@ class Command(BaseCommand):
             traceback.print_exc()
 
             raise
-

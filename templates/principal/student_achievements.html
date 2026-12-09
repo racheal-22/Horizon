@@ -1,0 +1,106 @@
+{% extends "principal/base.html" %}
+
+{% block content %}
+
+{% include "principal/_filters.html" with require_class=True hide_division=True hide_student=True %}
+
+<div class="pd-student-achievements-kpis">
+    {% include "principal/_kpis.html" %}
+</div>
+
+{% include "principal/_empty.html" %}
+{% include "principal/_charts.html" %}
+
+{% if rows %}
+
+<section class="pd-card">
+
+    <h2>Recent achievements</h2>
+
+    <p class="pd-muted pd-table-description">
+        View recently recorded student achievements, including the student's name,
+        division, achievement, category and date.
+    </p>
+
+    <div class="pd-tw">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Class</th>
+                    <th>
+                        <div class="pd-achievement-division-header">
+                            <span>Division</span>
+                            <select id="achievementDivisionFilter"
+                                    class="pd-achievement-division-filter">
+                                <option value="">All</option>
+                            </select>
+                        </div>
+                    </th>
+                    <th>Achievement</th>
+
+                    <!-- Type column with filter -->
+                    <th>
+                        <div class="pd-achievement-type-header">
+                            <span>Type</span>
+
+                            <select
+                                id="achievementTypeFilter"
+                                class="pd-achievement-type-filter"
+                            >
+                                <option value="">All</option>
+
+                                {% for category in achievement_categories %}
+                                    <option
+                                        value="{{ category }}"
+                                        {% if selected_achievement_category == category %}
+                                            selected
+                                        {% endif %}
+                                    >
+                                        {{ category }}
+                                    </option>
+                                {% endfor %}
+
+                            </select>
+                        </div>
+                    </th>
+
+                    <th>Level</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for r in rows %}
+
+                <tr>
+                    <td>
+                        <a href="{% url 'principal:student_analysis' %}?year={{ F.year|urlencode }}&cls={{ r.cls|urlencode }}&div={{ r.div|urlencode }}&student={{ r.student_id }}"
+                        class="pd-remedial-student-link">
+                            {{ r.student }}
+                        </a>
+                    </td>
+                    <td>{{ r.cls }}</td>
+                    <td>{{ r.div }}</td>
+                    <td>{{ r.title }}</td>
+                    <td>{{ r.type }}</td>
+                    <td>{{ r.level }}</td>
+                    <td>{{ r.date|default:"—" }}</td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+{% endif %}
+
+{% endblock %}

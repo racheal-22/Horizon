@@ -87,6 +87,36 @@ Parent Dashboard
 
             </div>
 
+            {% comment %}
+            <section class="glass-card p-3 mb-3" aria-labelledby="parent-chat-title">
+                <h6 id="parent-chat-title" class="fw-semibold mb-1">School Dashboard Assistant</h6>
+                {% if enrollment %}
+                <p class="small text-muted mb-3">Ask about your child's school progress or how to use the dashboard.</p>
+                <div id="parent-chat-messages" role="log" aria-label="Conversation"
+                     class="small overflow-auto mb-2" style="max-height: 16rem;"></div>
+                <p id="parent-chat-status" role="status" class="small mb-2"></p>
+                <form id="parent-chat-form" action="{% url 'parent_dashboard_chat' child.pk enrollment.academic_year_id %}" method="post">
+                    {% csrf_token %}
+                    <div class="input-group input-group-sm">
+                        <input id="parent-chat-question" class="form-control" type="text" name="question"
+                               aria-label="Your question" placeholder="Ask a question…" maxlength="1000" required>
+                        <button class="btn btn-primary" type="submit">Send</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="Suggested questions">
+                        <button class="btn btn-outline-secondary btn-sm" type="button"
+                                data-question="How is my child doing in school this year?">School progress</button>
+                        <button class="btn btn-outline-secondary btn-sm" type="button"
+                                data-question="How is my child's attendance this year?">Attendance</button>
+                        <button class="btn btn-outline-secondary btn-sm" type="button"
+                                data-question="Which subjects need more practice, and how can I help at home?">Subjects to practice</button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="small text-muted mb-0">Select a child and an academic year with enrollment records to start chatting.</p>
+                {% endif %}
+            </section>
+            {% endcomment %}
+
             {% if child %}
 
             <!-- STUDENT PROFILE CARD -->
@@ -114,12 +144,12 @@ Parent Dashboard
                             </h5>
 
                             <div class="d-flex flex-wrap gap-2">
-                                <span class="badge bg-light text-dark p-2">🎓 Std {{ std }}</span>
-                                <span class="badge bg-light text-dark p-2">📋 Div {{ division }}</span>
+                                <span class="badge bg-light text-dark p-2"> Std {{ std }}</span>
+                                <span class="badge bg-light text-dark p-2"> Div {{ division }}</span>
                                 {% if enrollment %}
-                                <span class="badge bg-light text-dark p-2">📅 {{ enrollment.academic_year.name }}</span>
+                                <span class="badge bg-light text-dark p-2"> {{ enrollment.academic_year.name }}</span>
                                 {% endif %}
-                                <span class="badge bg-light text-dark p-2">🎫 Roll No : {{ roll_number }}</span>
+                                <span class="badge bg-light text-dark p-2"> Roll No : {{ roll_number }}</span>
                             </div>
                         </div>
 
@@ -178,9 +208,9 @@ Parent Dashboard
                     Graphs
                 </div>
 
-                
 
-            
+
+
             </div>
 
             <!-- TAB CONTENT — rendered by parent.js -->
@@ -195,96 +225,12 @@ Parent Dashboard
             <div class="col-12 col-lg-3">
                 <div class="sticky-lg-top" style="top:16px;">
 
-                    <div class="glass-card p-3 mb-3">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <h6 class="fw-semibold mb-0">🚀 What Can I Become?</h6>
-                            {% if career_guidance.source == "fallback" %}
-                            <span class="badge bg-secondary-subtle text-secondary" style="font-size:9px;"
-                                title="AI guidance is temporarily unavailable — showing subject-based suggestions instead.">
-                                Basic
-                            </span>
-                            {% else %}
-                            <span class="badge bg-primary-subtle text-primary" style="font-size:9px;">AI</span>
-                            {% endif %}
-                        </div>
-
-                        {% if career_guidance.career_recommendations %}
-
-                            <p class="small text-muted mb-3">{{ career_guidance.summary }}</p>
-
-                            <div class="d-flex flex-column gap-2 mb-2">
-                                {% for career in career_guidance.career_recommendations|slice:":3" %}
-                                <div class="p-2 rounded-3" style="background:rgba(13,110,253,.05);">
-                                    <div class="d-flex align-items-center justify-content-between mb-1">
-                                        <span class="fw-semibold small">{{ career.title }}</span>
-                                        {% if career.match_score >= 80 %}
-                                        <span class="badge bg-success-subtle text-success" style="font-size:10px;">{{ career.match_score }}% match</span>
-                                        {% elif career.match_score >= 60 %}
-                                        <span class="badge bg-primary-subtle text-primary" style="font-size:10px;">{{ career.match_score }}% match</span>
-                                        {% else %}
-                                        <span class="badge bg-secondary-subtle text-secondary" style="font-size:10px;">{{ career.match_score }}% match</span>
-                                        {% endif %}
-                                    </div>
-
-                                    {% if career.reason %}
-                                    <p class="text-muted mb-1" style="font-size:11px;line-height:1.4;">{{ career.reason }}</p>
-                                    {% endif %}
-
-                                    {% if career.required_skills %}
-                                    <div class="d-flex flex-wrap gap-1">
-                                        {% for skill in career.required_skills|slice:":3" %}
-                                        <span class="badge bg-light text-dark border" style="font-size:9px;">{{ skill }}</span>
-                                        {% endfor %}
-                                    </div>
-                                    {% endif %}
-                                </div>
-                                {% endfor %}
-                            </div>
-
-                            {% if career_guidance.career_recommendations|length > 3 %}
-                            <p class="text-muted mb-0" style="font-size:11px;">
-                                +{{ career_guidance.career_recommendations|length|add:"-3" }} more suggestion{{ career_guidance.career_recommendations|length|add:"-3"|pluralize }} available.
-                            </p>
-                            {% endif %}
-
-                        {% else %}
-                            <p class="small text-muted mb-0">
-                                Career guidance isn't available yet — check back once more academic data has been recorded.
-                            </p>
-                        {% endif %}
-                    </div>
-
-                    <div class="glass-card p-3 mb-3">
-                        <h6 class="fw-semibold mb-2">✨ AI Powered Summary</h6>
-
-                        {% if career_guidance.parent_guidance %}
-                        <p class="text-uppercase fw-bold text-muted mb-2" style="font-size:10px;letter-spacing:.6px;">For Parents</p>
-                        <ul class="list-unstyled mb-3">
-                            {% for tip in career_guidance.parent_guidance|slice:":3" %}
-                            <li class="d-flex align-items-start gap-1 mb-1">
-                                <span class="text-primary flex-shrink-0" style="font-size:11px;">→</span>
-                                <span class="small text-muted" style="font-size:12px;">{{ tip }}</span>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-
-                        {% if career_guidance.future_skills %}
-                        <p class="text-uppercase fw-bold text-muted mb-2" style="font-size:10px;letter-spacing:.6px;">Future Skills to Build</p>
-                        <div class="d-flex flex-wrap gap-1 mb-0">
-                            {% for skill in career_guidance.future_skills|slice:":4" %}
-                            <span class="badge bg-info-subtle text-info" style="font-size:10px;" title="{{ skill.why_it_matters }}">{{ skill.name }}</span>
-                            {% endfor %}
-                        </div>
-                        {% endif %}
-
-                        {% if not career_guidance.parent_guidance and not career_guidance.future_skills %}
-                        <p class="text-muted small mb-0">Personalized AI insights will appear here.</p>
-                        {% endif %}
+                    <div id="parentCareerGuidance"{% if guidance_url %} data-url="{{ guidance_url }}"{% endif %}>
+                        {% include "parent/career_guidance.html" %}
                     </div>
 
                     <div class="glass-card p-3">
-                        <h6 class="fw-semibold mb-2">👨‍👩‍👧 Parent Details</h6>
+                        <h6 class="fw-semibold mb-2"> Parent Details</h6>
                         <table class="table table-borderless table-sm mb-0">
                             <tr>
                                 <td class="text-muted ps-0 small">Father</td>
@@ -421,6 +367,10 @@ Parent Dashboard
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="{% static 'js/parent.js' %}"></script>
+{% if guidance_url %}<script src="{% static 'js/parent-guidance.js' %}" defer></script>{% endif %}
+{% comment %}
+{% if enrollment %}<script src="{% static 'js/parent-chat.js' %}" defer></script>{% endif %}
+{% endcomment %}
 
 </body>
 {% endblock %}

@@ -1,0 +1,36 @@
+{% load l10n %}
+<div class="pd-filters">
+    <label>Academic Year
+        <select name="year"{% if not years %} disabled{% endif %}>
+            {% for option in years %}
+                <option value="{{ option.pk|unlocalize }}"{% if option.pk|unlocalize == F.year %} selected{% endif %}>{{ option.name }}</option>
+            {% empty %}
+                <option>No academic years</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Class
+        <select name="cls"{% if not profile_class_choices %} disabled{% endif %}>
+            <option value="">All classes</option>
+            {% for option in profile_class_choices %}
+                <option value="{{ option.pk|unlocalize }}"{% if option.pk|unlocalize == F.cls %} selected{% endif %}>{{ option.name }}{% if option.stream %} ({{ option.stream }}){% endif %}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Division
+        <select name="div"{% if not profile_division_choices %} disabled{% endif %}>
+            <option value="">All divisions</option>
+            {% for option in profile_division_choices %}
+                <option value="{{ option.pk|unlocalize }}"{% if option.pk|unlocalize == F.div %} selected{% endif %}>{% if not F.cls %}{{ option.class_ref.name }}{% if option.class_ref.stream %} ({{ option.class_ref.stream }}){% endif %} · {% endif %}{{ option.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Teacher Name
+        <select name="teacher"{% if not profile_teacher_choices %} disabled{% endif %}>
+            <option value="">{% if profile_teacher_choices %}Select a teacher{% else %}No assigned teachers{% endif %}</option>
+            {% for option in profile_teacher_choices %}
+                <option value="{{ option.pk|unlocalize }}"{% if option == profile_teacher %} selected{% endif %}>{{ option.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+</div>

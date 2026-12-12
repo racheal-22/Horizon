@@ -13,8 +13,9 @@
     <link rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap">
 
+    <link rel="stylesheet" href="{% static 'css/interpretations.css' %}">
     {% block dashboard_styles %}
-        <link rel="stylesheet" href="{% static 'css/principal.css' %}?v=2">
+        <link rel="stylesheet" href="{% static 'css/principal.css' %}?v=4">
     {% endblock %}
 </head>
 
@@ -254,7 +255,8 @@
 {% endif %}
 
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<script src="{% static 'js/principal.js' %}?v=7"></script>
+<script src="{% static 'js/count-display.js' %}"></script>
+<script src="{% static 'js/principal.js' %}?v=13"></script>
 {% block dashboard_scripts %}{% endblock %}
 
 </body>

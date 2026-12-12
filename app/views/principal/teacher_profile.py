@@ -60,6 +60,7 @@ def teacher_profile(request):
         "F": filters,
         "years": years,
         "principal_profile": True,
+        "replace_empty_homework": ctx.get("homework_counts", {}).get("total") == 0,
         "profile_class_choices": sorted(
             classes.values(), key=lambda cls: (ds.natural(cls.name), cls.stream or "", cls.pk)
         ),

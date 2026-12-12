@@ -7,6 +7,16 @@
 
 const HorizonsDash = (() => {
 
+    function hasSubjectMarks(subject) {
+        return subject.total_marks > 0 && Number.isFinite(subject.percentage) &&
+            subject.percentage >= 0 && subject.percentage <= 100;
+    }
+
+    function subjectCountWithShare(matches, population) {
+        // Legacy rows can default missing marks to zero and appear in below-threshold counts.
+        return HorizonCount.withShare(matches.length, matches.every(hasSubjectMarks) ? population : null);
+    }
+
     let activeTab        = "overview";
     let activeSubjectTab = "subject-overview";
     let chartInstances   = {};
@@ -219,7 +229,7 @@ const HorizonsDash = (() => {
                     </div>
                     ${divider()}
                     <div>
-                        <div class="fw-bold fs-5 text-warning">${library.active_books || 0}</div>
+                        <div class="fw-bold fs-5 text-warning">${HorizonCount.withShare(library.active_books || 0, library.total_books)}</div>
                         <div class="text-muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;">Active</div>
                     </div>
                     ${divider()}
@@ -357,8 +367,7 @@ const HorizonsDash = (() => {
             Number(subject.percentage) < passThreshold
         );
 
-        // Number of subjects requiring remedial support
-        const remedialSessions = belowPassSubjects.length;
+        const remedialCount = belowPassSubjects.length;
 
         // Subject names
         const remedialSub = belowPassSubjects.length
@@ -433,8 +442,8 @@ const HorizonsDash = (() => {
                     <div class="row g-2 mb-4">
                         <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(25,135,84,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Highest Growth</div><div class="fw-bold text-success" style="font-size:1rem;">${highGrowthVal}</div><div class="text-muted" style="font-size:11px;">${highGrowthSub}</div></div></div>
                         <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(220,53,69,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Biggest Decline</div><div class="fw-bold text-danger" style="font-size:1rem;">${bigDeclineVal}</div><div class="text-muted" style="font-size:11px;">${bigDeclineSub}</div></div></div>
-                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(13,110,253,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Improved Subjects</div><div class="fw-bold text-primary" style="font-size:1.5rem;">${improvedCount}</div><div class="text-muted" style="font-size:11px;">${improvedSub}</div></div></div>
-                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(255,193,7,.1);"> <div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Subjects Requiring Remedial</div><div class="fw-bold text-warning" style="font-size:1.5rem;">${remedialSessions}</div>${remedialSubjectsHTML}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(13,110,253,.08);"><div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Improved Subjects</div><div class="fw-bold text-primary" style="font-size:1.5rem;" title="${improvedCount} of ${totalSubjects} tracked subjects">${improvedCount}</div><div class="text-muted" style="font-size:11px;">${improvedSub}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="rounded-3 p-3 h-100" style="background:rgba(255,193,7,.1);"> <div class="text-muted mb-1" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;">Subjects Requiring Remedial</div><div class="fw-bold text-warning" style="font-size:1.5rem;" title="${remedialCount} subjects below the pass mark">${remedialCount}</div>${remedialSubjectsHTML}</div></div></div>
                     <div class="row g-3">
                         ${subjectInsights.length ? `<div class="col-12 col-md-6"><p class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;">Key Insights</p>${subjectInsights.join("")}</div>` : ""}
                         ${journeyRows ? `<div class="col-12 ${subjectInsights.length ? "col-md-6" : ""}"><p class="text-muted mb-2" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;">Subject Score Journey</p>${journeyRows}</div>` : ""}
@@ -574,9 +583,9 @@ const HorizonsDash = (() => {
         const totalTracked   = sgjSubjects.length;
         if (totalTracked > 0 && improvedCount !== null) {
             const line = improvedCount > 0
-                ? `${improvedCount} of ${totalTracked} subjects are on an upward trend`
-                : `${stableCount || 0} subjects are stable`;
-            parts.push(`<strong>Overall growth picture:</strong> ${line}${decliningCount > 0 ? `, while ${decliningCount} need attention` : ""}.`);
+                ? `${HorizonCount.withShare(improvedCount, totalTracked)} of ${totalTracked} subjects are on an upward trend`
+                : `${HorizonCount.withShare(stableCount || 0, totalTracked)} subjects are stable`;
+            parts.push(`<strong>Overall growth picture:</strong> ${line}${decliningCount > 0 ? `, while ${HorizonCount.withShare(decliningCount, totalTracked)} need attention` : ""}.`);
         }
 
         /* 5. Reading Behaviour */
@@ -587,7 +596,7 @@ const HorizonsDash = (() => {
             parts.push(
                 `<strong>Reading behaviour:</strong> ${name} has issued ${books} book${books === 1 ? "" : "s"} from the library` +
                 `${genre ? `, showing a preference for ${genre} titles` : ""}` +
-                `${active && active > 0 ? ` with ${active} currently on loan` : ""}.`
+                `${active && active > 0 ? ` with ${HorizonCount.withShare(active, books)} currently on loan` : ""}.`
             );
         } else {
             parts.push(`<strong>Reading behaviour:</strong> No library activity has been recorded yet — encouraging regular reading, even one book a month, can significantly support comprehension and vocabulary across all subjects.`);
@@ -708,7 +717,7 @@ const HorizonsDash = (() => {
                         <div class="d-flex align-items-center gap-3">
                             <div style="min-width:140px;">
                                 <div class="fw-semibold small">${s.subject_name}</div>
-                                <div class="text-muted" style="font-size:12px;">${s.total_obtained} / ${s.total_marks}</div>
+                                <div class="text-muted" style="font-size:12px;">${s.total_obtained} / ${s.total_marks}${s.total_marks > 0 ? ` (${s.percentage}%)` : ""}</div>
                             </div>
                             <div class="flex-grow-1">${progressBar(s.percentage, c)}</div>
                             <div class="d-flex align-items-center gap-1 flex-shrink-0">
@@ -748,7 +757,7 @@ const HorizonsDash = (() => {
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <strong>${exam.exam_name}</strong>
                         ${passFailBadge(exam.exam_percentage)}
-                        <span class="badge bg-secondary-subtle text-secondary fw-semibold">${exam.exam_percentage}%</span>
+                        <span class="badge bg-secondary-subtle text-secondary fw-semibold" title="${exam.exam_total_obtained} / ${exam.exam_total_marks} marks">${exam.exam_percentage}%</span>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
@@ -756,7 +765,7 @@ const HorizonsDash = (() => {
                             <tbody>
                                 ${(exam.exam_types || []).map(et => {
                                     const g = gradeLabel(et.percentage);
-                                    return `<tr><td>${et.exam_type}</td><td>${et.obtained}</td><td>${et.total}</td><td>${et.percentage}%</td><td><span class="badge bg-${g.color}-subtle text-${g.color} fw-bold">${g.label}</span></td></tr>`;
+                                    return `<tr><td>${et.exam_type}</td><td title="${et.obtained} / ${et.total}${et.total > 0 ? ` (${et.percentage}%)` : ""}">${et.obtained}</td><td>${et.total}</td><td>${et.percentage}%</td><td><span class="badge bg-${g.color}-subtle text-${g.color} fw-bold">${g.label}</span></td></tr>`;
                                 }).join("")}
                             </tbody>
                         </table>
@@ -764,6 +773,9 @@ const HorizonsDash = (() => {
                 </div>
             </div>`).join("") || `<p class="text-muted">No exam data available.</p>`;
         area.innerHTML = html;
+        [...area.children].forEach((card, examIndex) => {
+            appendInterpretations(`parent-exam-${idx}-${examIndex}`, card.querySelector(".card-body"));
+        });
     }
 
     function renderFullYear() {
@@ -778,7 +790,7 @@ const HorizonsDash = (() => {
                             <tbody>
                                 ${subjects.map(s => {
                                     const g = gradeLabel(s.percentage);
-                                    return `<tr><td class="fw-semibold">${s.subject_name}</td><td>${s.total_obtained}</td><td>${s.total_marks}</td><td>${s.percentage}%</td><td><span class="badge bg-${g.color}-subtle text-${g.color} fw-bold">${g.label}</span></td><td>${passFailBadge(s.percentage)}</td></tr>`;
+                                    return `<tr><td class="fw-semibold">${s.subject_name}</td><td title="${s.total_obtained} / ${s.total_marks}${s.total_marks > 0 ? ` (${s.percentage}%)` : ""}">${s.total_obtained}</td><td>${s.total_marks}</td><td>${s.percentage}%</td><td><span class="badge bg-${g.color}-subtle text-${g.color} fw-bold">${g.label}</span></td><td>${passFailBadge(s.percentage)}</td></tr>`;
                                 }).join("")}
                             </tbody>
                         </table>
@@ -866,6 +878,11 @@ const HorizonsDash = (() => {
             </div>`;
     }
 
+    function appendInterpretations(templateId, card) {
+        const template = getEl(templateId);
+        if (template && card) card.append(template.content.cloneNode(true));
+    }
+
     function renderGraphs() {
         getEl("tab-content").innerHTML = `
             <div class="row g-3 mb-3">
@@ -874,6 +891,8 @@ const HorizonsDash = (() => {
 
             </div>
             <div class="row g-3">${_heatmapCard()}</div>`;
+        appendInterpretations("parent-subject-insights", getEl("chart-subject")?.closest(".card"));
+        appendInterpretations("parent-growth-insights", getEl("chart-growth")?.closest(".card"));
         requestAnimationFrame(renderCharts);
     }
 
@@ -960,6 +979,7 @@ const HorizonsDash = (() => {
             const stable    = sgj.stable_subject_count    || 0;
             const declining = sgj.declining_subject_count || 0;
             const total     = improved + stable + declining;
+            const trackedSubjects = (sgj.subjects || []).length;
             if (!total) {
                 _noData(ctxDist, "No distribution data available.");
             } else {
@@ -973,10 +993,15 @@ const HorizonsDash = (() => {
                     options: {
                         responsive: true, maintainAspectRatio: false, cutout: "62%",
                         plugins: {
-                            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 }, padding: 12 } },
+                            legend: {
+                                position: "bottom",
+                                labels: {
+                                    boxWidth: 12, font: { size: 11 }, padding: 12,
+                                    generateLabels: chart => HorizonCount.doughnutLabels(chart, [trackedSubjects, trackedSubjects, trackedSubjects]),
+                                },
+                            },
                             tooltip: { callbacks: { label: ctx => {
-                                const pct = total ? Math.round((ctx.raw / total) * 100) : 0;
-                                return ` ${ctx.label}: ${ctx.raw} subject${ctx.raw === 1 ? "" : "s"} (${pct}%)`;
+                                return ` ${ctx.label}: ${HorizonCount.withShare(ctx.raw, trackedSubjects)} subject${ctx.raw === 1 ? "" : "s"}`;
                             }}}
                         }
                     },
@@ -1069,31 +1094,46 @@ const HorizonsDash = (() => {
        ACHIEVEMENTS
     ───────────────────────────────────────── */
 
+    function escapeAchievementText(value) {
+        const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+        return String(value ?? "").replace(/[&<>"']/g, character => entities[character]);
+    }
+
     function renderAchievements() {
         const achievements = (window.dashboardData || {}).achievements || [];
-        const categories   = cfg().achievement_categories || [];
+        const categoryCounts = new Map();
+        for (const achievement of achievements) {
+            const category = achievement.category?.trim();
+            if (category) {
+                categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
+            }
+        }
+        const categories = Array.from(categoryCounts.keys()).sort((a, b) => a.localeCompare(b));
         const filterButtons = [
-            `<button class="btn btn-primary btn-sm" onclick="HorizonsDash.filterAchievements('all', this)">All</button>`,
-            ...categories.map(c => `<button class="btn btn-outline-secondary btn-sm" onclick="HorizonsDash.filterAchievements('${c.key}', this)">${c.label}</button>`)
+            `<button class="btn btn-primary btn-sm" onclick="HorizonsDash.filterAchievements(null, this)">All</button>`,
+            ...categories.map(category => {
+                const display = HorizonCount.withShare(categoryCounts.get(category), achievements.length);
+                const label = escapeAchievementText(category);
+                return `<button class="btn btn-outline-secondary btn-sm" data-category="${label}" onclick="HorizonsDash.filterAchievements(this.dataset.category, this)" title="${display} of ${achievements.length} recorded achievements">${label} &middot; ${display}</button>`;
+            })
         ].join("\n");
         const filterBar = `<div class="d-flex flex-wrap gap-2 align-items-center mb-3">${filterButtons}<button class="btn btn-outline-primary btn-sm ms-auto" onclick="HorizonsDash.openAddAchievementModal()">+ Add Achievement</button></div>`;
         const cardsHTML = achievements.length
-            ? `<div class="row g-3" id="achievement-grid">${_achievementCards(achievements, categories)}</div>`
+            ? `<div class="row g-3" id="achievement-grid">${_achievementCards(achievements)}</div>`
             : `<div id="achievement-grid"><p class="text-muted">No achievements recorded yet.</p></div>`;
         getEl("tab-content").innerHTML = filterBar + cardsHTML + _addAchievementModal(categories);
     }
 
-    function _achievementCards(list, categories) {
-        const iconMap = {}; (categories || []).forEach(c => { iconMap[c.key] = c.icon || "🏅"; });
+    function _achievementCards(list) {
         return list.map((a, i) => `
             <div class="col-12 col-md-6">
-                <div class="card border-0 shadow-sm h-100" data-category="${a.category || ""}">
+                <div class="card border-0 shadow-sm h-100" data-category="${escapeAchievementText(a.category?.trim())}">
                     <div class="card-body d-flex align-items-start gap-3">
-                        <div class="rounded-3 bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:44px;height:44px;font-size:22px;">${iconMap[a.category] || "🏅"}</div>
+                        <div class="rounded-3 bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:44px;height:44px;font-size:22px;">&#127941;</div>
                         <div class="flex-grow-1 min-w-0">
-                            <div class="fw-semibold small">${a.title || "Achievement"}</div>
-                            <div class="text-muted" style="font-size:12px;">${a.date || ""} · ${a.awarded_by || ""}</div>
-                            ${a.description ? `<p class="small text-muted mt-1 mb-0">${a.description}</p>` : ""}
+                            <div class="fw-semibold small">${escapeAchievementText(a.title || "Achievement")}</div>
+                            <div class="text-muted" style="font-size:12px;">${escapeAchievementText(a.date)} · ${escapeAchievementText(a.awarded_by)}</div>
+                            ${a.description ? `<p class="small text-muted mt-1 mb-0">${escapeAchievementText(a.description)}</p>` : ""}
                         </div>
                         <div class="d-flex flex-column gap-1 flex-shrink-0">
                             <button class="btn btn-sm btn-outline-secondary px-2 py-1" onclick="HorizonsDash.previewCertificate(${i})" title="Preview">👁</button>
@@ -1113,14 +1153,14 @@ const HorizonsDash = (() => {
         const grid = getEl("achievement-grid");
         if (!grid) return;
         grid.querySelectorAll("[data-category]").forEach(function(card) {
-            card.closest(".col-12") && (card.closest(".col-12").style.display = category === "all" || card.dataset.category === category ? "" : "none");
+            card.closest(".col-12") && (card.closest(".col-12").style.display = category === null || card.dataset.category === category ? "" : "none");
         });
     }
 
     function openAddAchievementModal() { var modal = new bootstrap.Modal(getEl("add-achievement-modal")); modal.show(); }
 
     function _addAchievementModal(categories) {
-        const options = (categories || []).map(c => `<option value="${c.key}">${c.label}</option>`).join("");
+        const options = (categories || []).map(c => `<option value="${escapeAchievementText(c)}">${escapeAchievementText(c)}</option>`).join("");
         return `
         <div class="modal fade" id="add-achievement-modal" tabindex="-1">
             <div class="modal-dialog modal-dialog-centered">
@@ -1192,11 +1232,13 @@ const HorizonsDash = (() => {
             </div>`).join("") : `<div class="alert alert-success border-0">🎉 No critical areas — student is performing well!</div>`;
 
         const actionsHTML   = parentTips.map(a => `<div class="d-flex align-items-start gap-2 py-2 border-bottom"><span class="flex-shrink-0">${a.icon}</span><span class="small">${a.action}</span></div>`).join("");
+        const population = subjects.filter(hasSubjectMarks).length;
         const statCounters  = priorityBands.map(band => {
-            const count = subjects.filter(s => s.percentage < band.max && (priorityBands.indexOf(band) === 0 || s.percentage >= priorityBands[priorityBands.indexOf(band)-1].max)).length;
-            return `<div class="col-${Math.floor(12/(priorityBands.length||3))}"><div class="card border-0 ${band.bg_class||"bg-secondary"} bg-opacity-10 py-2"><div class="fs-4 fw-bold ${band.text_class||"text-secondary"} text-center">${count}</div><div class="text-muted text-center" style="font-size:10px;">${band.label}</div></div></div>`;
+            const matches = subjects.filter(s => s.percentage < band.max && (priorityBands.indexOf(band) === 0 || s.percentage >= priorityBands[priorityBands.indexOf(band)-1].max));
+            const display = subjectCountWithShare(matches, population);
+            return `<div class="col-${Math.floor(12/(priorityBands.length||3))}"><div class="card border-0 ${band.bg_class||"bg-secondary"} bg-opacity-10 py-2"><div class="fs-4 fw-bold ${band.text_class||"text-secondary"} text-center" title="${display} subjects">${display}</div><div class="text-muted text-center" style="font-size:10px;">${band.label}</div></div></div>`;
         }).join("");
-        const onTrack = subjects.filter(s => s.percentage >= helpThreshold).length;
+        const onTrack = subjectCountWithShare(subjects.filter(s => s.percentage >= helpThreshold), population);
 
         getEl("tab-content").innerHTML = `
             <div class="row g-3 align-items-start">
@@ -1213,7 +1255,7 @@ const HorizonsDash = (() => {
                                 ${statCounters}
                                 <div class="col-${Math.floor(12/((priorityBands.length||2)+1))}">
                                     <div class="card border-0 bg-success bg-opacity-10 py-2">
-                                        <div class="fs-4 fw-bold text-success text-center">${onTrack}</div>
+                                        <div class="fs-4 fw-bold text-success text-center" title="${onTrack} subjects">${onTrack}</div>
                                         <div class="text-muted text-center" style="font-size:10px;">On Track</div>
                                     </div>
                                 </div>

@@ -12,6 +12,7 @@ NAV = [
     ("examination_analysis", "Examination Analysis", "Class & Division Analysis"),
     ("remedial_support", "Remedial Support", "Class & Division Analysis"),
     ("student_achievements", "Student Achievements", "Class & Division Analysis"),
+    ("teacher_performance", "Teacher Performance", "Class & Division Analysis"),
 
     ("school_analysis", "School Analysis", "School Analysis"),
     ("teacher_profile", "Teacher Profile", "Teacher Profile"),

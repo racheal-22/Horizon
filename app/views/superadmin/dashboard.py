@@ -8,10 +8,15 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.shortcuts import get_object_or_404, redirect, render
 from django.db.models import Count, Sum
+from django.utils.timezone import localdate
 
+from app.count_display import count_with_share
 from app.dashboard_cache import dashboard_data
+from app.historical_comparisons import History
 from app.models import AcademicYear, Mark, School, Student, StudentAchievement, Teacher, User
+from app.interpretation_placement import largest_change, range_points, recorded, recorded_counts
 from app.views.principal import dataset as ds
+from app.statistical_engine import percentage
 
 
 GROUP_BY_CLASS = {
@@ -92,7 +97,7 @@ def superadmin_selection(admin_id, requested_year=None):
             active_name = year.name
         years_by_school[year.school_id].append(year)
         year_names.add(year.name)
-    year_names = sorted(year_names, reverse=True)
+    year_names = sorted(year_names, reverse=True)[:5]
     if requested_year in year_names:
         selected_year = requested_year
     elif requested_year is None:
@@ -114,7 +119,7 @@ def superadmin_data(admin_id, schools, years_by_school, year_name, *, refresh=Fa
         return _build_dashboard(schools, years_by_school, year_name)
 
     return dashboard_data(
-        "superadmin-v5", scope, None if cached_only else build, refresh=refresh,
+        "superadmin-v8", scope, None if cached_only else build, refresh=refresh,
     )
 
 
@@ -124,8 +129,8 @@ def superadmin_data(admin_id, schools, years_by_school, year_name, *, refresh=Fa
 def superadmin_dashboard(request):
     admin_id = request.session["platform_admin_id"]
     requested_year = request.GET.get("year", request.session.get("selected_year", "")).strip()
-    schools, years_by_school, year_names, year_name = superadmin_selection(admin_id, requested_year)
     content = request.GET.get("content")
+    schools, years_by_school, year_names, year_name = superadmin_selection(admin_id, requested_year)
     data = superadmin_data(
         admin_id, schools, years_by_school, year_name,
         cached_only=content not in ("overview", "full"),
@@ -143,15 +148,105 @@ def superadmin_dashboard(request):
         if request.session.get(key) != value:
             request.session[key] = value
 
+    owned_school_ids = {school.id for school in schools}
+    matched_schools = [
+        row for row in data["school_rows"]
+        if row["id"] in owned_school_ids and row.get("has_marks")
+        and row["year_label"] == year_name and percentage(row["avg_score"])
+    ] if data else []
     template = "superadmin/overview.html" if content == "overview" else "superadmin/dashboard.html"
+    insights = school_history_insights(admin_id, data, schools, years_by_school, year_name) if data else {}
+    if not insights.get("marks") and len({row["name"] for row in matched_schools}) >= 2:
+        insight = recorded(
+            "superadmin.school.average_chart", "same_year_school_mark_average", "Range of displayed school averages",
+            range_points((row["name"], row["avg_score"]) for row in matched_schools),
+            detail=f"Lowest and highest among the schools displaying records from {year_name}.",
+            outcome="Schools may use different assessments and serve different student populations.",
+        )
+        if insight:
+            insights = {**insights, "marks": [insight]}
     return render(request, template, {
         **({key: data[key] for key in ("kpis", "school_rows", "chart_payload", "ai_summary")} if data else {}),
         "overview_ready": data is not None,
+        "history_insights": insights,
         "admin_email": request.session.get("email", "Super Admin"),
         "year_names": year_names,
         "selected_year": year_name,
         "academic_groups": ds.ACADEMIC_GROUPS,
     })
+
+
+def school_history_insights(admin_id, data, schools, years_by_school, selected_name):
+    scope = sha256(repr((admin_id, selected_name, localdate(), [school.id for school in schools],
+                         [(year.id, year.start_date, year.end_date) for school in schools
+                          for year in years_by_school[school.id]],
+                         data["school_rows"], data["chart_payload"].get("achievementChart"))).encode()).hexdigest()
+    return dashboard_data("superadmin-historical-insights-v1", scope,
+                          lambda: build_school_history(data, schools, years_by_school, selected_name))
+
+
+def build_school_history(data, schools, years_by_school, selected_name):
+    results = {"marks": [], "achievements": []}
+    summaries = {row["id"]: row for row in data["school_rows"] if row["year_label"] == selected_name}
+    achievement_chart = data["chart_payload"].get("achievementChart", {})
+    counts_by_school = defaultdict(list)
+    for series in achievement_chart.get("datasets", ()):
+        counts_by_school[series["school_name"]].append(dict(zip(achievement_chart["categories"], series["data"])))
+    enrolments = []
+    for school in schools:
+        years = years_by_school[school.id]
+        matches = [year for year in years if year.name == selected_name]
+        if len(matches) != 1 or school.id not in summaries:
+            continue
+        year = matches[0]
+        history = History(school.id, years, year.id)
+        if not history:
+            continue
+        row = summaries[school.id]
+        current = ds.load_year(year.id, school.id, marks_only=True)
+        previous_students = history.roster()
+        if previous_students and current["students"] and len(current["students"]) == row["student_count"]:
+            enrolments.append((history.previous.name, len(previous_students), len(current["students"])))
+        marks = [mark for mark in current["records"] if mark["pct"] is not None]
+        previous = history.comparable_marks(current, marks, previous_students)
+        if previous and row.get("has_marks") and percentage(row["avg_score"]):
+            values = ds.student_overall(history.previous_data, {student["id"] for student in previous_students}, previous)
+            note = recorded(
+                "superadmin.school.history_chart", "school_historical_mark_average", f"{school.name} across academic years",
+                history.count_points(ds.avg(list(values.values())), row["avg_score"]),
+                detail="Student averages from the same school with matching assessment coverage.",
+                outcome="The two years can include different students.",
+            )
+            if note:
+                results["marks"].append(note)
+
+        series = counts_by_school[school.name]
+        if len(series) == 1 and sum(series[0].values()):
+            counts = history.achievement_counts(None, None, sum(series[0].values()))
+            if counts:
+                before, now = counts
+                if {key: value for key, value in series[0].items() if value} != dict(now):
+                    continue
+                match = largest_change(before, {key: value for key, value in now.items() if key in before})
+                if match:
+                    category, old, new = match
+                    results["achievements"].append(recorded_counts(
+                        "superadmin.achievement.category_chart", "achievement_record_count_by_category",
+                        f"{school.name} · {category} award records", history.count_points(old, new),
+                        detail="Largest recorded category change for this school in equal reporting windows.",
+                        outcome="These are award records, and the opportunities available can differ between years.",
+                    ))
+    if enrolments and len(enrolments) == len(schools):
+        previous_names = {name for name, _, _ in enrolments}
+        current_total = sum(new for _, _, new in enrolments)
+        if len(previous_names) == 1 and current_total == data["kpis"]["total_students"]:
+            results["enrolment"] = recorded_counts(
+                "superadmin.school.enrolment_kpi", "authorized_school_enrolment_count", "Recorded enrolment across academic years",
+                [(previous_names.pop(), sum(old for _, old, _ in enrolments)), (selected_name, current_total)],
+                detail="Uses the same set of authorized schools in both academic years.",
+                outcome="These are recorded rosters. Enrolment can still change in an open year.",
+            )
+    return results
 
 
 @never_cache
@@ -231,6 +326,7 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
         )
 
         school_avg = 0.0
+        student_avgs = {}
         sch_student_count = 0
         used_year_label = ay.name if ay else "N/A"
 
@@ -290,6 +386,7 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
             "student_count": sch_student_count,
             "staff_count": teacher_count,
             "avg_score": school_avg,
+            "has_marks": bool(student_avgs),
             "year_label": used_year_label,
         })
 
@@ -378,40 +475,21 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
 
     for sch in schools:
         ay = selected_years[sch.id]
-        sch_counts = {}
+        sch_counts = defaultdict(int)
 
+        # selected_years resolves the requested year to each school's local year.
+        # If that school has the requested year but no awards, keep its counts at zero.
         if ay:
             rows = (
-                StudentAchievement.objects.filter(
-                    school_id=sch.id,
-                    academic_year_id=ay.id,
-                )
+                StudentAchievement.objects.filter(school_id=sch.id, academic_year_id=ay.id)
                 .values("type")
                 .annotate(total=Count("id"))
             )
-            for r in rows:
-                cat = (r["type"] or "").strip()
-                if cat:
-                    sch_counts[cat] = r["total"]
-                    all_categories_set.add(cat)
-
-            # Fallback to active year if selected year has 0 achievements for this school
-            if not sch_counts:
-                fallback_ay = fallback_years[sch.id]
-                if fallback_ay:
-                    rows = (
-                        StudentAchievement.objects.filter(
-                            school_id=sch.id,
-                            academic_year_id=fallback_ay.id,
-                        )
-                        .values("type")
-                        .annotate(total=Count("id"))
-                    )
-                    for r in rows:
-                        cat = (r["type"] or "").strip()
-                        if cat:
-                            sch_counts[cat] = r["total"]
-                            all_categories_set.add(cat)
+            for row in rows:
+                category = (row["type"] or "").strip()
+                if category:
+                    sch_counts[category] += row["total"]
+                    all_categories_set.add(category)
 
         achievement_matrix[sch.id] = sch_counts
 
@@ -421,6 +499,7 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
         sch_counts = achievement_matrix.get(sch.id, {})
         achievement_datasets.append({
             "school_name": sch.name,
+            "achievement_year": selected_years[sch.id].name if selected_years[sch.id] else None,
             "data": [sch_counts.get(cat, 0) for cat in sorted_categories],
         })
 
@@ -520,24 +599,26 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
         lead_rem = acad_lead["remedial_count"]
         trail_rem = acad_trail["remedial_count"]
         rem_diff = abs(lead_rem - trail_rem)
+        lead_share = count_with_share(lead_rem, acad_lead["evaluated"])
+        trail_share = count_with_share(trail_rem, acad_trail["evaluated"])
 
         # Dynamic insight comparing academic rank vs remedial count
         if lead_rem < trail_rem:
             rem_insight = (
                 f"Insight: {acad_lead['name']} is not only stronger in overall academics (+{avg_diff}%), "
-                f"but also maintains a lower remedial count ({lead_rem} vs {trail_rem} students, "
+                f"but also maintains a lower remedial count ({lead_share} vs {trail_share} students, "
                 f"{rem_diff} fewer below 35%), showing consistent performance across both top and bottom tiers."
             )
         elif lead_rem > trail_rem:
             rem_insight = (
                 f"Insight: Although {acad_lead['name']} leads in overall academics (+{avg_diff}%), "
-                f"it carries a higher remedial load ({lead_rem} vs {trail_rem} students, +{rem_diff} more below 35%) "
+                f"it carries a higher remedial load ({lead_share} vs {trail_share} students, +{rem_diff} more below 35%) "
                 f"than {acad_trail['name']}, indicating a wider performance gap among struggling learners."
             )
         else:
             rem_insight = (
                 f"Insight: {acad_lead['name']} leads in overall academics (+{avg_diff}%), while both schools "
-                f"have an equal remedial count ({lead_rem} students below 35% each)."
+                f"have an equal remedial count ({lead_share} vs {trail_share} below 35%)."
             )
 
         ai_summary["academics_and_remedial"] = {
@@ -568,7 +649,7 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
             "headline": f"{ach_lead['name']} leads in achievements ({ach_lead['ach_total']:,} vs {ach_trail['ach_total']:,})",
             "reason": (
                 f"Recorded +{ach_diff:,} more achievements than {ach_trail['name']}, driven strongly by "
-                f"{ach_lead['top_cat']} ({ach_lead['top_cat_count']:,} records) alongside broader multi-category participation."
+                f"{ach_lead['top_cat']} ({count_with_share(ach_lead['top_cat_count'], ach_lead['ach_total'])} records) alongside broader multi-category participation."
                 if ach_diff > 0 else
                 f"Both schools recorded {ach_lead['ach_total']:,} achievements in {selected_year_name}."
             ),
@@ -578,7 +659,7 @@ def _build_dashboard(schools, years_by_school, selected_year_name):
         only = school_metrics[0]
         ai_summary["single"] = (
             f"{only['name']} has an overall average of {only['avg']}%, "
-            f"{only['remedial_count']} remedial students (<35% from {only['evaluated']} evaluated), "
+            f"{count_with_share(only['remedial_count'], only['evaluated'])} remedial students (<35% from {only['evaluated']} evaluated), "
             f"and {only['ach_total']:,} recorded achievements."
         )
 

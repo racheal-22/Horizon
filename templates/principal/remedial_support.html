@@ -8,7 +8,54 @@
 </div>
 
 {% include "principal/_empty.html" %}
-{% include "principal/_charts.html" %}
+
+{% if charts %}
+<div class="pd-ranking-hero-grid">
+
+    <div class="pd-ranking-chart-col">
+        {% include "principal/_charts.html" %}
+    </div>
+
+    <section class="pd-card pd-ai-summary-card" aria-label="Remedial Support AI Summary">
+        <div class="pd-ai-header">
+            <div class="pd-ai-badge-row">
+                <span class="pd-ai-sparkle">✦ AI Summarizer</span>
+                <span class="pd-ai-window-pill">Class {{ selected_class }} • {{ remedial_ai_window|default:"Past Academic Years" }}</span>
+            </div>
+            <h2 class="pd-ai-title">Remedial Performance &amp; Multi-Year History</h2>
+            <p class="pd-muted pd-ai-subtitle">
+                Current batch remedial progress, historical remedial subjects and outcomes.
+            </p>
+        </div>
+
+        <div class="pd-ai-scroll-body">
+            {% if remedial_ai_points %}
+                <ul class="pd-ai-points-list">
+                    {% for pt in remedial_ai_points %}
+                        <li class="pd-ai-point-item {% if pt.tone == 'good' %}is-good{% elif pt.tone == 'warn' %}is-warn{% endif %}">
+                            <span class="pd-ai-point-tag">{{ pt.tag }}</span>
+                            {% if pt.bullets %}
+                                <ul class="pd-ai-sub-bullets">
+                                    {% for b in pt.bullets %}
+                                        <li class="pd-ai-point-text">{{ b|safe }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <div class="pd-ai-point-text">{{ pt.text|safe }}</div>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="pd-ai-empty">
+                    No multi-year remedial history available for Class {{ selected_class }}.
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+</div>
+{% endif %}
 
 {% if rows %}
 <section class="pd-card">

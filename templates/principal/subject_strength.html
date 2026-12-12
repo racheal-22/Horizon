@@ -9,40 +9,108 @@
 
 {% if strip_subjects %}
 
-<section class="pd-card pd-strip-plot-card">
+<div class="pd-ranking-hero-grid">
 
-    <div class="pd-strip-plot-heading">
+    <div class="pd-ranking-chart-col">
+        <section class="pd-card pd-strip-plot-card">
 
-        <div>
-            <h2>Subject-wise Students Performance Distribution</h2>
+            <div class="pd-strip-plot-heading">
 
-            <p class="pd-muted">
-                 Distribution of student average marks across divisions, highlighting performance variability and potential outliers identified using the 1.5 × IQR method. Each dot represents one student.
+                <div>
+                    <h2>Subject-wise Students Performance Distribution</h2>
+
+                    <p class="pd-muted">
+                         Distribution of student average marks across divisions, highlighting performance variability and potential outliers identified using the 1.5 × IQR method. Each dot represents one student.
+                    </p>
+                </div>
+
+                <label class="pd-strip-plot-filter">
+                    Subject
+
+                    <select id="subjectStripPlotFilter">
+                        {% for subject in strip_subjects %}
+                            <option value="{{ subject }}"
+                                {% if subject == selected_strip_subject %}selected{% endif %}>
+                                {{ subject }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+
+            </div>
+
+            <div class="pd-strip-plot-chart-wrap">
+                <div id="subjectStripPlotChart"></div>
+            </div>
+
+            {{ subject_strip_data|json_script:"subject-strip-data" }}
+
+        </section>
+    </div>
+
+    <section class="pd-card pd-ai-summary-card" aria-label="5-Year Subject & Teacher AI Summary">
+        <div class="pd-ai-header">
+            <div class="pd-ai-badge-row">
+                <span class="pd-ai-sparkle">✦ AI Summarizer</span>
+                <span class="pd-ai-window-pill">Class {{ selected_class }} • {{ subject_5yr_window|default:"Past Academic Years" }}</span>
+            </div>
+            <h2 class="pd-ai-title">5-Year Subject Performance &amp; Faculty Impact</h2>
+            <p class="pd-muted pd-ai-subtitle">
+                Multi-year subject highs, lows, and net growth across academic years.
             </p>
         </div>
 
-        <label class="pd-strip-plot-filter">
-            Subject
+        <div class="pd-ai-scroll-body">
+            {% if subject_5yr_points %}
+                <ul class="pd-ai-points-list">
+                    {% for pt in subject_5yr_points %}
+                        <li class="pd-ai-point-item {% if pt.tone == 'good' %}is-good{% elif pt.tone == 'warn' %}is-warn{% endif %}">
+                            <span class="pd-ai-point-tag">{{ pt.tag }}</span>
 
-            <select id="subjectStripPlotFilter">
-                {% for subject in strip_subjects %}
-                    <option value="{{ subject }}"
-                        {% if subject == selected_strip_subject %}selected{% endif %}>
-                        {{ subject }}
-                    </option>
-                {% endfor %}
-            </select>
-        </label>
+                            {% if pt.growth_table %}
+                                <div class="pd-ai-growth-wrap">
+                                    <table class="pd-ai-growth-tbl">
+                                        <thead>
+                                            <tr>
+                                                <th>Subject</th>
+                                                <th>{{ pt.growth_table.range_header }}</th>
+                                                <th>Net</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for row in pt.growth_table.rows %}
+                                                <tr>
+                                                    <td class="pd-ai-gt-subj">{{ row.subject }}</td>
+                                                    <td class="pd-ai-gt-range">{{ row.range_text }}</td>
+                                                    <td class="pd-ai-gt-net">
+                                                        <span class="pd-ai-delta-pill is-{{ row.trend }}">{{ row.delta }}</span>
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% elif pt.bullets %}
+                                <ul class="pd-ai-sub-bullets">
+                                    {% for b in pt.bullets %}
+                                        <li class="pd-ai-point-text">{{ b|safe }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <div class="pd-ai-point-text">{{ pt.text|safe }}</div>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="pd-ai-empty">
+                    No multi-year historical records available for Class {{ selected_class }}.
+                </div>
+            {% endif %}
+        </div>
+    </section>
 
-    </div>
-
-    <div class="pd-strip-plot-chart-wrap">
-        <div id="subjectStripPlotChart"></div>
-    </div>
-
-    {{ subject_strip_data|json_script:"subject-strip-data" }}
-
-</section>
+</div>
 
 {% endif %}
 

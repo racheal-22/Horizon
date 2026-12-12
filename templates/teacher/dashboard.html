@@ -9,6 +9,7 @@
     <link rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap">
     <link rel="stylesheet" href="{% static 'css/teacher.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/interpretations.css' %}">
 </head>
 <body class="principal teacher">
     <div class="pd-app-layout">
@@ -71,7 +72,8 @@
         {{ charts|json_script:"pd-charts" }}
         <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     {% endif %}
-    <script defer src="{% static 'js/principal.js' %}?v=7"></script>
+    <script defer src="{% static 'js/count-display.js' %}"></script>
+    <script defer src="{% static 'js/principal.js' %}?v=9"></script>
     {% if panel == "analysis" or panel == "profile" %}
         <script defer src="{% static 'js/teacher.js' %}?v=2"></script>
     {% endif %}

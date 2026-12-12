@@ -6,6 +6,7 @@ from django.urls import path
 from app.views.principal import dashboard as views
 from app.views.principal import integration
 from app.views.principal.teacher_profile import teacher_profile
+from app.views.principal.teacher_performance import teacher_performance
 
 app_name = "principal"
 
@@ -19,5 +20,6 @@ urlpatterns = [
     path("examination-analysis/", views.examination_analysis, name="examination_analysis"),
     path("remedial-support/", views.remedial_support, name="remedial_support"),
     path("student-achievements/", views.student_achievements, name="student_achievements"),
+    path("teacher-performance/", teacher_performance, name="teacher_performance"),
     path("sync-etl/", integration.trigger_sync_view, name="sync_etl"),
 ]

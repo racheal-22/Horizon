@@ -558,3 +558,140 @@ body.teacher .teacher-profile-remarks {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+.teacher-insight-row > .pd-ai-summary-card {
+    height: 100%;
+    min-height: 0;
+}
+
+/* Block 1: KPI Strip & Subject Chips */
+.tp-ai-kpi-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.tp-ai-mini-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: #475569;
+}
+
+.tp-ai-mini-stat strong {
+    font-size: 0.9rem;
+    color: #0f172a;
+}
+
+.tp-ai-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tp-ai-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    border-radius: 8px;
+}
+
+.tp-ai-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tp-ai-subj {
+    font-weight: 600;
+    font-size: 0.84rem;
+    color: #1e293b;
+}
+
+.tp-ai-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.tp-ai-chip {
+    padding: 1px 6px;
+    font-size: 0.72rem;
+    background: #f1f5f9;
+    color: #475569;
+    border-radius: 4px;
+}
+
+.tp-ai-score-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #eff6ff;
+    color: #1d4ed8;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.tp-ai-score-pill.is-muted {
+    background: #f1f5f9;
+    color: #64748b;
+    font-weight: 500;
+}
+
+/* Block 3: Year-by-Year Mini Cards */
+.tp-ai-years-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.tp-ai-year-card {
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 8px;
+    padding: 7px 10px;
+}
+
+.tp-ai-year-hdr {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed rgba(15, 23, 42, 0.1);
+}
+
+.tp-ai-year-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tp-ai-year-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.81rem;
+    color: #334155;
+}
+
+.tp-ai-year-pct {
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+

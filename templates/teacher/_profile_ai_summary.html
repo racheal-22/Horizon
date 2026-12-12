@@ -1,0 +1,126 @@
+<section class="pd-card teacher-insight-card pd-ai-summary-card" aria-label="Teacher Teaching & Performance AI Summary">
+    <div class="pd-ai-header">
+        <div class="pd-ai-badge-row">
+            <span class="pd-ai-sparkle">✦ AI Summarizer</span>
+            <span class="pd-ai-window-pill">{{ profile_teacher.name }} • {{ teacher_ai_window|default:"Past Academic Years" }}</span>
+        </div>
+        <h2 class="pd-ai-title">Teaching Portfolio &amp; Multi-Year Subject Performance</h2>
+        <p class="pd-muted pd-ai-subtitle">
+            Current subjects &amp; class averages alongside prior years' subjects and percentage trends.
+        </p>
+    </div>
+
+    <div class="pd-ai-scroll-body">
+        {% if teacher_ai_points %}
+            <ul class="pd-ai-points-list">
+                {% for pt in teacher_ai_points %}
+                    <li class="pd-ai-point-item {% if pt.tone == 'good' %}is-good{% elif pt.tone == 'warn' %}is-warn{% endif %}">
+                        <span class="pd-ai-point-tag">{{ pt.tag }}</span>
+
+                        {# BLOCK 1: Currently Teaching #}
+                        {% if pt.current_block %}
+                            {% if pt.current_block.rows %}
+                                <div class="pd-ai-growth-wrap">
+                                    <table class="pd-ai-growth-tbl">
+                                        <thead>
+                                            <tr>
+                                                <th>Subject</th>
+                                                <th>Classes</th>
+                                                <th>Avg</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for row in pt.current_block.rows %}
+                                                <tr>
+                                                    <td class="pd-ai-gt-subj">{{ row.subject }}</td>
+                                                    <td class="pd-ai-gt-range">
+                                                        {% if row.scopes %}
+                                                            {{ row.scopes|join:", " }}
+                                                        {% else %}
+                                                            —
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="pd-ai-gt-net">
+                                                        <span class="tp-ai-score-pill {% if not row.has_marks %}is-muted{% endif %}">
+                                                            {{ row.avg }}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% else %}
+                                <div class="pd-ai-point-text">No subjects assigned in this academic year.</div>
+                            {% endif %}
+
+                        {# BLOCK 2: Previous Years Table #}
+                        {% elif pt.prev_block %}
+                            {% if pt.prev_block.rows %}
+                                <div class="pd-ai-growth-wrap">
+                                    <table class="pd-ai-growth-tbl">
+                                        <thead>
+                                            <tr>
+                                                <th>Subject</th>
+                                                <th>Yearly Trend</th>
+                                                <th>Avg</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for row in pt.prev_block.rows %}
+                                                <tr>
+                                                    <td class="pd-ai-gt-subj">{{ row.subject }}</td>
+                                                    <td class="pd-ai-gt-range">{{ row.trail }}</td>
+                                                    <td class="pd-ai-gt-net">
+                                                        <span class="tp-ai-score-pill">{{ row.avg }}</span>
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% else %}
+                                <div class="pd-ai-point-text">{{ pt.prev_block.empty_msg }}</div>
+                            {% endif %}
+
+                        {# BLOCK 3: Year-by-Year Grouped Cards #}
+                        {% elif pt.yearly_block %}
+                            <div class="tp-ai-years-stack">
+                                {% for grp in pt.yearly_block %}
+                                    <div class="tp-ai-year-card">
+                                        <div class="tp-ai-year-hdr">{{ grp.year }}</div>
+                                        <div class="tp-ai-year-items">
+                                            {% for item in grp.items %}
+                                                <div class="tp-ai-year-item">
+                                                    <span>
+                                                        <strong>{{ item.subject }}</strong>
+                                                        {% if item.scope %}<small class="pd-muted">({{ item.scope }})</small>{% endif %}
+                                                    </span>
+                                                    <span class="tp-ai-year-pct">{{ item.avg }}</span>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+
+                        {# Fallback for standard bullets #}
+                        {% elif pt.bullets %}
+                            <ul class="pd-ai-sub-bullets">
+                                {% for b in pt.bullets %}
+                                    <li class="pd-ai-point-text">{{ b|safe }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <div class="pd-ai-point-text">{{ pt.text|safe }}</div>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="pd-ai-empty">
+                No multi-year subject assignment records available for {{ profile_teacher.name }}.
+            </div>
+        {% endif %}
+    </div>
+</section>

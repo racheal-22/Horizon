@@ -6,7 +6,13 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from app.count_display import count_with_share
 from app.dashboard_cache import dashboard_data
+from app.historical_comparisons import History
+from app.interpretation_placement import insufficient, range_points, recorded
+from app.statistical_engine import percentage
+from app.statistical_reports import attendance_summary
+from app.views.principal import dataset as principal_dataset
 from collections import OrderedDict
 from collections import Counter
 import json
@@ -18,6 +24,7 @@ from .analytics import (
 )
 from app.models import (
     User,
+    Exam,
     Parent,
     Student,
     AcademicYear,
@@ -353,7 +360,7 @@ def get_class_enrollments(enrollment):
 
 # 13 Retrieves student achievements
 
-def get_achievements(student, school):
+def get_achievements(student, school, *, academic_year_id=None):
 
     achievements = []
 
@@ -365,6 +372,9 @@ def get_achievements(student, school):
         )
         .order_by("-date")
     )
+
+    if academic_year_id is not None:
+        student_achievements = student_achievements.filter(academic_year_id=academic_year_id)
 
     for achievement in student_achievements:
 
@@ -1229,7 +1239,7 @@ def parent_dashboard(request):
     )
 
     data = dashboard_data(
-        "parent",
+        "parent-v2",
         f"{user.school_id}:{user.id}:{child.pk if child else 'none'}:{selected_year_id}",
         lambda: _build_parent_data(child, selected_year_id, user.school),
     )
@@ -1241,6 +1251,9 @@ def parent_dashboard(request):
 
     return render(request, "parent/dashboard.html", {
         **data,
+        "learning_insights": child_chart_insights(child, data),
+        "child_exam_insights": child_exam_insights(child, data, user.school_id, selected_year_id),
+        "child_attendance_insight": child_attendance_insight(child, data, user.school_id, selected_year_id),
         "child": child,
         "parent": parent,
         "children": unique_children,
@@ -1254,6 +1267,116 @@ def parent_dashboard(request):
         "guardian": "",
         "phone": ", ".join(filter(None, [parent.father_phone, parent.mother_phone])),
     })
+
+
+def child_chart_insights(child, data):
+    if not child or getattr(data.get("enrollment"), "student_id", None) != child.pk:
+        return {}
+    subject = data.get("subject_performance_analytics", {})
+    notes = {"subject": recorded(
+        "parent.graph.subject_chart", "child_subject_mark_average", "Displayed subject scores",
+        range_points(zip(subject.get("labels", ()), subject.get("scores", ()))),
+        detail="Lowest and highest recorded subject scores for this child in the selected year.",
+        outcome="Different subjects may use different assessments.",
+    )}
+    history = data.get("five_year_data") or ()
+    if len(history) < 2 or len({row["academic_year"] for row in history}) != len(history) or any(
+        row.get("student_id") != child.pk for row in history
+    ):
+        return notes
+    growth = data.get("subject_growth_journey", {}).get("subjects", ())
+    candidates = []
+    for item in growth:
+        observations = [
+            (row["academic_year"], subject["percentage"])
+            for row in history for subject in row["subjects"]
+            if subject["subject"] == item["subject"] and percentage(subject["percentage"])
+        ]
+        if len(observations) > 1 and (observations[0][1], observations[-1][1]) == (item["first_score"], item["current_score"]):
+            candidates.append((abs(item["current_score"] - item["first_score"]), item["subject"], observations))
+    if candidates:
+        _, name, observations = max(candidates)
+        notes["growth"] = recorded(
+            "parent.graph.growth_chart", "child_subject_growth", f"{name} across recorded years",
+            [observations[0], observations[-1]],
+            detail="Largest recorded subject change for this child among the verified start and end scores shown.",
+            outcome="The scores describe this child's records. Assessments may differ across years.",
+        )
+    return notes
+
+
+def child_exam_insights(child, data, school_id, year_id):
+    if not child or not year_id or getattr(data.get("enrollment"), "student_id", None) != child.pk:
+        return []
+    subjects = data.get("subject_wise_marks", ())
+    if not any(len(subject["exams"]) >= 2 for subject in subjects):
+        return []
+    calendar = dashboard_data("parent-exam-calendar", f"{school_id}:{year_id}", lambda: list(
+        Exam.objects.filter(school_id=school_id, academic_year_id=year_id)
+        .values_list("name", "start_date", "exam_type_id")
+    ))
+    occurrences = Counter(name for name, _, _ in calendar)
+    dates = {name: (day, kind) for name, day, kind in calendar if occurrences[name] == 1}
+    notes = []
+    for subject_index, subject in enumerate(subjects):
+        exams = sorted(((dates[exam["exam_name"]], index, exam) for index, exam in enumerate(subject["exams"])
+                        if exam["exam_name"] in dates and exam["exam_total_marks"] > 0),
+                       key=lambda item: item[0][0])
+        for (day, kind), index, exam in exams:
+            structure = Counter((part["exam_type"], part["total"]) for part in exam["exam_types"])
+            if not structure or any(total <= 0 for _, total in structure):
+                continue
+            earlier = [(d, item) for (d, k), _, item in exams if d < day and k == kind
+                       and Counter((part["exam_type"], part["total"]) for part in item["exam_types"]) == structure]
+            if not earlier:
+                continue
+            latest = max(d for d, _ in earlier)
+            matches = [item for d, item in earlier if d == latest]
+            if len(matches) != 1:
+                continue
+            previous = matches[0]
+            note = recorded(
+                "parent.subject.exam_card", "child_comparable_exam_score", f"{subject['subject_name']} examination scores",
+                [(previous["exam_name"], previous["exam_percentage"]), (exam["exam_name"], exam["exam_percentage"])],
+                detail="Uses the previous examination for this child with the same subject, examination type and mark structure.",
+                outcome="These are the child's recorded scores.",
+            )
+            if note:
+                notes.append((f"parent-exam-{subject_index}-{index}", note))
+    return notes
+
+
+def child_attendance_insight(child, data, school_id, year_id):
+    if not child or not year_id or getattr(data.get("enrollment"), "student_id", None) != child.pk or not data.get("summary"):
+        return None
+    years, _ = principal_dataset.academic_years(school_id)
+    history = History(school_id, years, year_id)
+    if not history:
+        return None
+    shown = data["days_present"]
+
+    def build():
+        earlier, current = [
+            attendance_summary(principal_dataset.historical_attendance_days(y.id, school_id, y.start_date, end, [child.pk]))
+            for y, end in ((history.previous, history.ends[1]), (history.current, history.ends[0]))
+        ]
+        if not earlier[3] or not percentage(shown):
+            return None
+        if not current[3] or round(current[1], 2) != round(float(shown), 2):
+            return insufficient(
+                "parent.profile.attendance", "child_recorded_attendance_rate", "Attendance across academic years",
+                "Earlier attendance records exist, but the recorded student-days do not verify the displayed attendance for the same period.",
+            )
+        return recorded(
+            "parent.profile.attendance", "child_recorded_attendance_rate", "Attendance across academic years",
+            history.count_points(earlier[1], current[1]),
+            detail=f"Equal elapsed periods: {count_with_share(earlier[2], earlier[3])} of {earlier[3]} recorded days present earlier, "
+                   f"and {count_with_share(current[2], current[3])} of {current[3]} present now.",
+            outcome="Uses recorded days for this child only.",
+        )
+
+    return dashboard_data("parent-attendance-insight",
+                          f"{school_id}:{child.pk}:{year_id}:{history.previous.id}:{history.ends}:{shown}", build)
 
 
 @never_cache
@@ -1323,14 +1446,7 @@ def _build_parent_data(child, selected_year_id, school):
     )
 
 
-    achievements = get_achievements(
-        child,
-        school
-    )
-
-    achievements_json = json.dumps(
-        achievements
-    )
+    achievements = get_achievements(child, school, academic_year_id=selected_year_id) if child and selected_year_id else []
 
     library_data = get_library_data(
         child,
@@ -1451,7 +1567,6 @@ def _build_parent_data(child, selected_year_id, school):
         "subject_growth_analytics": subject_growth_analytics,
         "subject_growth_analytics_json": subject_growth_analytics_json,
         "achievements": achievements,
-        "achievements_json": achievements_json,
         "library_data": library_data,
         "library_data_json": library_data_json,
         "remedial_data": remedial_data,

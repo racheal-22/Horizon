@@ -1,0 +1,97 @@
+{% extends "principal/base.html" %}
+
+{% block content %}
+<div class="pd-teacher-performance">
+    <form class="pd-filters" method="get" action="{% url 'principal:teacher_performance' %}">
+        <label>
+            Class
+            <select name="cls" onchange="this.form.submit()" {% if not class_options %}disabled{% endif %}>
+                {% for value, label in class_options %}
+                    <option value="{{ value }}"{% if value == selected_class %} selected{% endif %}>{{ label }}</option>
+                {% empty %}
+                    <option>No classes available</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Division
+            <select name="div" onchange="this.form.submit()" {% if not division_options %}disabled{% endif %}>
+                {% for division in division_options %}
+                    <option value="{{ division }}"{% if division == selected_division %} selected{% endif %}>{{ division }}</option>
+                {% empty %}
+                    <option>No divisions available</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Subject Type
+            <select name="stype" onchange="this.form.submit()" {% if not subject_types %}disabled{% endif %}>
+                {% for subject_type in subject_types %}
+                    <option value="{{ subject_type }}"{% if subject_type == selected_type %} selected{% endif %}>{{ subject_type }}</option>
+                {% empty %}
+                    <option>No subject types available</option>
+                {% endfor %}
+            </select>
+        </label>
+        <a class="pd-btn pd-btn-ghost" href="{% url 'principal:teacher_performance' %}">Reset</a>
+        <noscript><button type="submit" class="pd-btn">Apply</button></noscript>
+    </form>
+
+    <p class="pd-teacher-performance-explanation">
+        Change represents the difference between the earliest and latest available percentages for each subject across the five academic years.
+    </p>
+    {% for heading, rows, empty in tables %}
+        <section class="pd-card" aria-labelledby="teacher-history-{{ forloop.counter }}">
+            <h2 id="teacher-history-{{ forloop.counter }}">{{ heading }}</h2>
+            {% if forloop.first %}
+                <p class="pd-muted">Subject averages use each evaluated student&rsquo;s average of valid assessment percentages.</p>
+            {% else %}
+                <p class="pd-muted">Counts students with recorded remedial support or a subject average below the pass mark, as a share of enrolled students in the division.</p>
+            {% endif %}
+            {% if years %}
+                <div class="pd-tw" tabindex="0" role="region" aria-labelledby="teacher-history-{{ forloop.counter }}">
+                    <table>
+                        <colgroup span="2"></colgroup>
+                        {% for year in years %}<colgroup span="2"></colgroup>{% endfor %}
+                        <thead>
+                            <tr>
+                                <th scope="col" rowspan="2" class="pd-history-subject">Subject</th>
+                                <th scope="col" rowspan="2" class="pd-history-change">Change</th>
+                                {% for year in years %}
+                                    <th scope="colgroup" colspan="2" class="pd-history-year">{{ year.name }}</th>
+                                {% endfor %}
+                            </tr>
+                            <tr>
+                                {% for year in years %}
+                                    <th scope="col" class="pd-history-name">Teacher Name</th>
+                                    <th scope="col" class="pd-history-rate">Percentage</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                                <tr>
+                                    <th scope="row" class="pd-history-subject">{{ row.subject }}</th>
+                                    <td class="pd-history-change"><span class="pd-teacher-performance-change {{ row.tone }}">{% if row.change %}{{ row.change }}{% else %}&mdash;{% endif %}</span></td>
+                                    {% for cell in row.cells %}
+                                        <td class="pd-history-name">
+                                            {% if cell.colour %}
+                                                <span class="pd-history-teacher" style="--history-teacher-colour: {{ cell.colour }}">{{ cell.teacher }}</span>
+                                            {% elif cell %}{{ cell.teacher }}{% else %}&mdash;{% endif %}
+                                        </td>
+                                        <td class="pd-history-rate">{% if cell and cell.rate != None %}{{ cell.rate|floatformat:2 }}%{% else %}&mdash;{% endif %}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="{{ history_column_count }}"><p class="pd-empty">{{ empty }}</p></td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="pd-empty">{{ empty }}</p>
+            {% endif %}
+        </section>
+    {% endfor %}
+</div>
+{% endblock %}

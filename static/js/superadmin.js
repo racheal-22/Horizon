@@ -93,8 +93,10 @@ function initCharts() {
     };
 
     function pointsForGroup(group) {
-      return schools.flatMap((school, schoolIndex) =>
-        school.bands.flatMap((band) => {
+      return schools.flatMap((school, schoolIndex) => {
+        const population = school.bands.reduce((total, band) =>
+          total + Object.values(band.scores_by_group[group] || {}).reduce((size, scores) => size + scores.length, 0), 0);
+        return school.bands.flatMap((band) => {
           const scoresByStatus = band.scores_by_group[group];
           if (!scoresByStatus) return [];
 
@@ -106,6 +108,7 @@ function initCharts() {
             range: band.range,
             group,
             count: scores.length,
+            population,
             range_avg: Math.round((total / scores.length) * 100) / 100,
           };
           let pointIndex = 0;
@@ -116,8 +119,8 @@ function initCharts() {
               return { x: schoolIndex + jitter, y: score, meta, school, color: colorByStatus[status] };
             })
           );
-        })
-      );
+        });
+      });
     }
 
     let scatterData = pointsForGroup(groupFilter.value);
@@ -185,7 +188,7 @@ function initCharts() {
                 const p = ctx.raw.meta;
                 const { median, q1, q3 } = ctx.raw.school;
                 return [
-                  `No. of Students: ${p.count}`,
+                  `No. of Students: ${HorizonCount.withShare(p.count, p.population)}`,
                   `Band Avg: ${p.range_avg}%`,
                   // `School Median: ${median}% (IQR: ${q1}%–${q3}%)`,
                   `Click to view students`,
@@ -227,7 +230,7 @@ function initCharts() {
     bandRequest = request;
     activeStudents = [];
     modalTitle.textContent = `Percentage Range: ${bandPoint.range}%`;
-    modalSubtitle.textContent = `${bandPoint.count} Students  Band Average: ${bandPoint.range_avg}%`;
+    modalSubtitle.textContent = `${HorizonCount.withShare(bandPoint.count, bandPoint.population)} Students  Band Average: ${bandPoint.range_avg}%`;
     classFilter.disabled = divisionFilter.disabled = true;
     tbody.innerHTML = '<tr><td colspan="5">Loading students?</td></tr>';
     overlay.classList.add("open");
@@ -381,6 +384,8 @@ function initCharts() {
       return {
         label: dsItem.school_name,
         data: dsItem.data,
+        achievementYear: dsItem.achievement_year,
+        achievementTotal: dsItem.data.reduce((total, count) => total + count, 0),
         backgroundColor: color.bg,
         hoverBackgroundColor: color.hover,
         borderRadius: 6,
@@ -454,7 +459,12 @@ function initCharts() {
             cornerRadius: 8,
             callbacks: {
               title: (items) => `Category: ${items[0].label}`,
-              label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()} achievements`,
+              label: (ctx) => {
+                const { label, achievementYear, achievementTotal } = ctx.dataset;
+                const year = achievementYear && achievementYear !== overview.dataset.year
+                  ? ` (${achievementYear})` : "";
+                return ` ${label}${year}: ${HorizonCount.withShare(ctx.raw, achievementTotal)} achievements`;
+              },
             },
           },
         },

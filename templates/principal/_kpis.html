@@ -1,3 +1,4 @@
+{% load count_display %}
 {% if kpis %}
 <div class="pd-grid pd-kpis">
 
@@ -6,7 +7,11 @@
         <div class="pd-card pd-kpi {{ k.tone }}">
 
             <p class="pd-kl">{{ k.label }}</p>
-            <p class="pd-kv">{{ k.value }}</p>
+            {% if k.display_value %}
+            <p class="pd-kv" title="{{ k.label }}: {{ k.display_value }}">{{ k.display_value }}</p>
+            {% elif k.count_total %}{% with value=k.value|count_with_share:k.count_total %}
+            <p class="pd-kv"{% if k.count_total %} title="{{ k.label }} ? {{ value }}"{% endif %}>{{ value }}</p>
+            {% endwith %}{% else %}<p class="pd-kv">{{ k.value }}</p>{% endif %}
 
             <p class="pd-ks">
                 {{ k.sub }}
@@ -22,6 +27,9 @@
 
                 {% endif %}
             </p>
+
+            {% if k.coverage %}<p class="pd-ks">{{ k.coverage }}</p>{% endif %}
+            {% include "principal/_statistical_insight.html" with insight=k.insight insight_class="pd-ks" %}
 
             {% if k.show_categories %}
                 <ul class="pd-kpi-category-list">

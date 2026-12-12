@@ -1,4 +1,5 @@
 {% extends "principal/base.html" %}
+{% load count_display %}
 
 {% block content %}
 
@@ -85,7 +86,7 @@
             </form>
 
             <span class="pd-below-pass-count">
-                {{ below_pass_students|length }} Students
+                {{ below_pass_students|length|count_with_share:below_pass_evaluated }} Students
             </span>
 
         </div>
@@ -247,7 +248,7 @@
             <!-- STUDENT COUNT -->
 
             <span class="pd-pass-student-count">
-                {{ pass_students|length }} Students
+                {{ pass_students|length|count_with_share:pass_evaluated }} Students
             </span>
 
         </div>
@@ -386,7 +387,7 @@
             </form>
 
             <span class="pd-high-scorer-count">
-                {{ high_scorers|length }} Students
+                {{ high_scorers|length|count_with_share:high_scorers_evaluated }} Students
             </span>
 
         </div>

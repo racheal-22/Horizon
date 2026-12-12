@@ -11,8 +11,10 @@ from collections import defaultdict
 import re
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.db.models.functions import Trim
 from app.dashboard_cache import dashboard_data
+from django.db.models import Count, Exists, OuterRef, Q
 
 from app.models import (
     AcademicYear,
@@ -115,16 +117,29 @@ def normalize_class_and_stream(class_name, division_name):
 
 
 def academic_years(school_id):
-    """Return academic years and the active year for a particular school."""
+    """Return up to the 5 most recent academic years that have recorded data for a school."""
 
     if not school_id:
         return [], ""
 
-    qs = AcademicYear.objects.filter(
-        school_id=school_id
-    ).order_by("-start_date")
+    has_data = (
+        Exists(StudentEnrollment.objects.filter(school_id=school_id, academic_year_id=OuterRef("pk")))
+        | Exists(Exam.objects.filter(school_id=school_id, academic_year_id=OuterRef("pk")))
+        | Exists(StudentAchievement.objects.filter(school_id=school_id, academic_year_id=OuterRef("pk")))
+        | Exists(AttendanceSession.objects.filter(school_id=school_id, academic_year_id=OuterRef("pk")))
+    )
 
-    years = list(qs)
+    years = list(
+        AcademicYear.objects.filter(school_id=school_id)
+        .filter(has_data)
+        .order_by("-start_date", "-id")[:5]
+    )
+
+    if not years:
+        years = list(
+            AcademicYear.objects.filter(school_id=school_id)
+            .order_by("-start_date", "-id")[:5]
+        )
 
     active_year = next(
         (y for y in years if y.is_active),
@@ -146,11 +161,43 @@ def load_year(year, school_id=None, *, marks_only=False, refresh=False):
         ).values_list("school_id", flat=True).first()
 
     return dashboard_data(
-        "school-marks-v3" if marks_only else "school-year-v2",
+        "school-marks-v5" if marks_only else "school-year-v5",
         f"{school_id}:{year}",
         lambda: _build_year(year, school_id, marks_only=marks_only),
         refresh=refresh,
     )
+
+
+def historical_attendance_days(year, school_id, start, end, student_ids):
+    """Count dated attendance once per student, excluding conflicting dates."""
+    present = Q(label__iexact="Present", is_present=True)
+    absent = Q(label__iexact="Absent", is_present=False)
+    recognized = Q(label__iexact="Present") | Q(label__iexact="Absent")
+    invalid = recognized & ~(present | absent)
+    rows = StudentAttendance.objects.filter(
+        school_id=school_id, student_enrollment__school_id=school_id,
+        student_enrollment__academic_year_id=year, student_enrollment__student_id__in=student_ids,
+        session__school_id=school_id,
+        session__academic_year_id=year, session__date__range=(start, end),
+    ).alias(label=Trim("status")).order_by().values(
+        "student_enrollment__student_id"
+    ).annotate(
+        recognized_dates=Count("session__date", distinct=True, filter=recognized),
+        present_or_invalid=Count("session__date", distinct=True, filter=present | invalid),
+        absent_or_invalid=Count("session__date", distinct=True, filter=absent | invalid),
+    ).values_list("student_enrollment__student_id", "recognized_dates",
+                  "present_or_invalid", "absent_or_invalid")
+    return {
+        sid: (known - absent, known - present)
+        for sid, known, present, absent in rows.iterator()
+        if 2 * known > present + absent
+    }
+
+
+def historical_achievements(year, school_id):
+    return list(StudentAchievement.objects.filter(
+        school_id=school_id, academic_year_id=year,
+    ).values("student_id", "date", "type"))
 
 
 def _build_year(year, school_id, *, marks_only=False):
@@ -214,6 +261,7 @@ def _build_year(year, school_id, *, marks_only=False):
             division_name
         )
 
+        ambiguous_enrollment = s.id in students
         students[s.id] = {
             "id": s.id,
             "name": full_name,
@@ -224,6 +272,7 @@ def _build_year(year, school_id, *, marks_only=False):
             "class_id": cls.id if cls else None,
             "division_id": division.id if division else None,
             "enrollment_id": enrollment.id,
+            "ambiguous_enrollment": ambiguous_enrollment,
 
             # Normalized filter values
             "class": normalized["grade"],
@@ -250,12 +299,13 @@ def _build_year(year, school_id, *, marks_only=False):
             "id": e.id,
             "name": e.name,
             "term": e.exam_type,
+            "exam_type_id": e.exam_type_id,
             "start": e.start_date,
         }
         for e in Exam.objects.filter(
             school_id=school_id,
             academic_year_id=year
-        )
+        ).select_related("exam_type")
     }
 
     # ---------------------------------------------------------
@@ -290,9 +340,12 @@ def _build_year(year, school_id, *, marks_only=False):
         "student_enrollment__student_id",
         "exam_subject__exam_id",
         "exam_subject__subject_id",
+        "exam_subject__subject__subject_master_id",
         "exam_subject__subject__subject_master__name",
         "exam_subject__subject__subject_master__subject_type",
         "percentage",
+        "is_present",
+        "student_enrollment_id",
     ).iterator(chunk_size=5000):
 
         student_id = r["student_enrollment__student_id"]
@@ -314,14 +367,21 @@ def _build_year(year, school_id, *, marks_only=False):
             unmapped += 1
             continue
 
-        seen[
-            (student_id, exam_id, subject_id)
-        ] = {
+        key = (student_id, exam_id, subject_id)
+        prior = seen.get(key)
+        pct = to_number(r["percentage"])
+        valid = r["is_present"] == "Y" and r["student_enrollment_id"] == students[student_id]["enrollment_id"]
+        seen[key] = {
+            "subject_assignment_id": subject_id,
             "student_id": student_id,
             "exam_id": exam_id,
             "subject": subject_name,
             "type": (subject_type or "").strip(),
-            "pct": to_number(r["percentage"]),
+            "pct": pct,
+            "subject_master_id": r["exam_subject__subject__subject_master_id"],
+            "valid_for_statistics": valid and (
+                prior is None or (prior["valid_for_statistics"] and prior["pct"] == pct)
+            ),
         }
 
     records = list(seen.values())
@@ -458,6 +518,7 @@ def _build_year(year, school_id, *, marks_only=False):
             "student_id": a.student_id,
             "title": a.title,
             "type": (a.type or "").strip() or "Unspecified",
+            "recorded_type": a.type,
             "level": None,
             "date": a.date,
         })

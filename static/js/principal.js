@@ -363,6 +363,8 @@
             var type = cfg.type || "bar";
 
             var datasets = cfg.data.datasets || [];
+            const isPassChart = type === "doughnut" && c.id === "c2" &&
+                c.title === "Students Who Passed and Those Below the Pass Mark";
 
 
             // ==========================================
@@ -386,8 +388,13 @@
                     });
 
                     ds.borderColor = "#FFFFFF";
-                    ds.borderWidth = 3;
+                    // A white stroke on either arc can cover a thin below-pass slice.
+                    ds.borderWidth = isPassChart ? 0 : 3;
                     ds.hoverBorderColor = "#FFFFFF";
+                    if (isPassChart) {
+                        ds.hoverBorderWidth = 0;
+                        ds.spacing = 0;
+                    }
 
                 } else if (type === "line") {
 
@@ -760,6 +767,84 @@
             // RENDER CHART
             // ==========================================
 
+            if (c.countTotals) {
+                const { plugins, scales } = cfg.options;
+                if (cfg.type === "doughnut" && plugins.legend?.display !== false) {
+                    plugins.legend ||= {};
+                    plugins.legend.labels ||= {};
+                    plugins.legend.labels.generateLabels = chart => HorizonCount.doughnutLabels(chart, c.countTotals[0]);
+                } else if (!c.countTooltip && cfg.type === "bar" && cfg.data.datasets.length === 1) {
+                    const axis = scales?.[cfg.options.indexAxis || "x"];
+                    if (axis) {
+                        axis.ticks ||= {};
+                        axis.ticks.callback = function (index) {
+                            const count = cfg.data.datasets[0].data[index];
+                            return `${this.getLabelForValue(index)}: ${HorizonCount.withShare(count, c.countTotals[0][index])}`;
+                        };
+                    }
+                }
+
+                const callbacks = plugins.tooltip.callbacks ||= {};
+                if (isPassChart) {
+                    plugins.tooltip.displayColors = false;
+                    callbacks.title = ([point]) => point?.label ?? "";
+                    callbacks.label = ({ raw, datasetIndex, dataIndex }) => {
+                        const display = HorizonCount.withShare(raw, c.countTotals[datasetIndex]?.[dataIndex]);
+                        return Number.isSafeInteger(raw)
+                            ? raw.toLocaleString("en-US") + display.slice(String(raw).length)
+                            : display;
+                    };
+                } else if (c.countTooltip) {
+                    callbacks.title = ([point]) => `${c.countTooltip.title}: ${point.label}`;
+                    callbacks.label = point => {
+                        const total = c.countTotals[point.datasetIndex]?.[point.dataIndex];
+                        return `${c.countTooltip.value}: ${HorizonCount.withShare(point.raw, total)}`;
+                    };
+                } else {
+                    const label = callbacks.label || Chart.overrides[cfg.type]?.plugins?.tooltip?.callbacks?.label
+                        || Chart.defaults.plugins.tooltip.callbacks.label;
+                    callbacks.label = function (context) {
+                        const original = label.call(this, context);
+                        const total = c.countTotals[context.datasetIndex]?.[context.dataIndex];
+                        const display = HorizonCount.withShare(context.raw, total);
+                        if (display === String(context.raw) || typeof original !== "string") return original;
+                        const suffix = display.slice(String(context.raw).length);
+                        return original.endsWith(context.formattedValue) || original.endsWith(String(context.raw))
+                            ? original + suffix : original;
+                    };
+                }
+            }
+
+            if (isPassChart) {
+                cfg.plugins ||= [];
+                cfg.plugins.push({
+                    id: "belowPassMinimumArc",
+                    afterDatasetUpdate(chart, { index, meta, mode }) {
+                        if (index !== 0 || !chart.getDataVisibility(0) || !chart.getDataVisibility(1)) return;
+                        const [pass, below] = meta.data;
+                        if (!pass || !below) return;
+
+                        // Use Chart.js's final geometry so this also works during animations.
+                        const first = pass.getProps(["startAngle", "circumference"], true);
+                        const last = below.getProps(["endAngle", "circumference", "innerRadius"], true);
+                        if (!(first.circumference > 0 && last.circumference > 0 && last.innerRadius > 0)) return;
+                        const minimumAngle = Math.min(3 / last.innerRadius, (last.endAngle - first.startAngle) / 2);
+                        if (last.circumference >= minimumAngle) return;
+
+                        // Move the shared boundary only. The counts, full sweep and radii stay the same.
+                        const boundary = last.endAngle - minimumAngle;
+                        meta.controller.updateElement(pass, 0, {
+                            endAngle: boundary,
+                            circumference: boundary - first.startAngle,
+                        }, mode);
+                        meta.controller.updateElement(below, 1, {
+                            startAngle: boundary,
+                            circumference: minimumAngle,
+                        }, mode);
+                    },
+                });
+            }
+
             new Chart(cv, cfg);
 
         });
@@ -785,6 +870,10 @@
 
 
 
+function principalStripPopulation(group) {
+    return group.bands.reduce((total, band) => total + band.students.length, 0);
+}
+
 function principalStripTrace(group, groupIndex, label, subject = "") {
     const colors = { "High Outlier": "#16A36A", "Low Outlier": "#D94F59", Normal: "#6b9df2" };
     const trace = {
@@ -799,16 +888,18 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
         hovertemplate:
             "<b>%{customdata[6]}</b>" +
             "<br>Percentage range: %{customdata[0]}" +
-            "<br>Students in range: %{customdata[1]}" +
+            "<br>Students in range: %{customdata[7]}" +
             "<br>Range average: %{customdata[2]:.1f}%" +
             "<br><br><i>Click to view student details</i>" +
             "<extra></extra>"
     };
 
+    const population = principalStripPopulation(group);
     group.bands.forEach(function (band, bandIndex) {
         const details = [
             band.range, band.students.length, band.range_average,
-            groupIndex, bandIndex, subject, label
+            groupIndex, bandIndex, subject, label,
+            HorizonCount.withShare(band.students.length, population)
         ];
 
         band.students.forEach(function (student, index) {
@@ -846,7 +937,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
             return;
         }
 
-        function showStudentPopup(band, divisionName) {
+        function showStudentPopup(band, divisionName, population) {
             const { range: percentageRange, range_average: rangeAverage, students } = band;
             const count = students.length;
 
@@ -911,7 +1002,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
                 divisionName + " | " + percentageRange;
 
             modal.querySelector(".pd-student-modal-summary").textContent =
-                count + " students in " + percentageRange +
+                HorizonCount.withShare(count, population) + " students in " + percentageRange +
                 " | Range Average: " + rangeAverage.toFixed(1) + "%";
 
             const tbody = modal.querySelector("tbody");
@@ -1039,7 +1130,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
 
                         const [, , , divisionIndex, bandIndex, clickedSubject] = clickedPoint.customdata;
                         const division = allData[clickedSubject][divisionIndex];
-                        showStudentPopup(division.bands[bandIndex], "Division " + division.division);
+                        showStudentPopup(division.bands[bandIndex], "Division " + division.division, principalStripPopulation(division));
                     });
 
                     chartElement._studentPopupHandlerAdded = true;
@@ -1104,7 +1195,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
         if (!classData || !classData.length) return;
 
 
-        function showStudentPopup(band, className) {
+        function showStudentPopup(band, className, population) {
             const { range: percentageRange, range_average: rangeAverage, students } = band;
             const count = students.length;
 
@@ -1224,7 +1315,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
             modal.querySelector(
                 ".pd-student-modal-summary"
             ).textContent =
-                count + " students in " +
+                HorizonCount.withShare(count, population) + " students in " +
                 percentageRange +
                 " | Group Average: " +
                 rangeAverage.toFixed(1) + "%";
@@ -1382,8 +1473,8 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
                 modal.querySelector(
                     ".pd-student-modal-summary"
                 ).textContent =
-                    "Showing " + filteredStudents.length +
-                    " of " + count + " students | " +
+                    "Showing " + HorizonCount.withShare(filteredStudents.length, divisionFilter.value ? count : null) +
+                    " of " + HorizonCount.withShare(count, population) + " students | " +
                     percentageRange +
                     " | Group Average: " +
                     rangeAverage.toFixed(1) + "%";
@@ -1547,7 +1638,7 @@ function principalStripTrace(group, groupIndex, label, subject = "") {
 
                             const [, , , classIndex, bandIndex] = clickedPoint.customdata;
                             const group = classData[classIndex];
-                            showStudentPopup(group.bands[bandIndex], group.class_name);
+                            showStudentPopup(group.bands[bandIndex], group.class_name, principalStripPopulation(group));
 
                         }
                     );

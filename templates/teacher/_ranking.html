@@ -1,5 +1,6 @@
+{% load count_display %}
 <section class="pd-card">
-    <h2>{{ title }}</h2>
+    <h2>{{ title }}{% if ranking_evaluated %} <span title="Students shown out of {{ ranking_evaluated }} with marks in {{ subject }}"> {{ rows|length|count_with_share:ranking_evaluated }} shown</span>{% endif %}</h2>
     <div class="pd-tw">
         <table>
             <thead>

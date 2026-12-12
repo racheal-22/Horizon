@@ -2,7 +2,8 @@
 
 Empty selections show an explanatory message instead of fake numbers: `empty` is the reason text.
 """
-
+import os
+import re
 import statistics
 from collections import defaultdict
 from functools import wraps
@@ -10,13 +11,21 @@ from functools import wraps
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
+from django.http import JsonResponse
+from django.contrib.auth.decorators import login_required
 
 from app.views.principal import integration
+from app.count_display import count_with_share
 from app.views.principal import dataset as ds
 from app.views.principal.context_processors import layout_context
-from app.models import Parent, Student, User, Teacher, StudentAchievement
+from app.views.principal import statistics as dashboard_statistics
+from app.models import (Parent, Student, User, Teacher, BehaviourAnalysis,
+    AcademicYear,
+    Class,
+    Division,
+    Subject,
+)
 from statistics import pstdev
-
 from app.views.parent.dashboard import (
     get_achievements as get_parent_achievements,
     get_enrollment,
@@ -24,6 +33,11 @@ from app.views.parent.dashboard import (
     get_project_data,
     get_remedial_data,
     get_subject_growth_journey,
+)
+
+from app.views.principal.division_ai_summary import (
+    _collect_division_context,
+    _generate_gemini_points,
 )
 
 def get_logged_in_user(request):
@@ -177,6 +191,17 @@ def kpi(label, value, sub="", tone=""):
 
 
 
+def achievement_kpi(label, records, recipients, eligible, *, class_name=None):
+    scope = f" in Class {class_name}" if class_name else ""
+    card = kpi(label, records, f"{records:,} achievement records recorded{scope}.")
+    card["display_value"] = count_with_share(recipients, eligible, display_count=f"{records:,}")
+    card["coverage"] = (
+        f"{recipients:,} distinct students with at least one recorded achievement, "
+        f"out of {eligible:,} eligible students."
+    )
+    return card
+
+
 def bar(labels, sets, stacked=False, horizontal=False,
         y_max=100, y_title="Average %"):
 
@@ -268,7 +293,8 @@ def finish(request, page, template, ctx, D, F, **extra):
     ctx.update(layout)
 
     ctx["page"] = page
-    ctx["chart_data"] = [c for c in ctx.get("charts", [])]
+    ctx["chart_data"] = [c.copy() for c in ctx.get("charts", [])]
+    dashboard_statistics.attach(ctx, D, F, page, principal.school_id)
     return render(request, template, ctx)
 
 
@@ -343,11 +369,9 @@ def school_analysis(request):
 
     sids = {s["id"] for s in stu}
 
-    # Count achievements for students in the selected group
-    achievement_count = sum(
-        1 for a in D["achievements"]
-        if a["student_id"] in sids
-    )
+    # The KPI measures student participation. The category chart measures award records.
+    selected_achievements = [a for a in D["achievements"] if a["student_id"] in sids]
+    achieving_students = {a["student_id"] for a in selected_achievements}
 
     recs = ds.records_for(D, F)
     recs = [
@@ -760,6 +784,19 @@ def school_analysis(request):
     ctx["selected_high_scorer_class"] = selected_high_scorer_class
     ctx["selected_high_scorer_division"] = selected_high_scorer_division
     ctx["show_high_scorers"] = request.GET.get("show_high_scorers") == "1"
+    evaluated_by_group = defaultdict(int)
+    for sid in all_student_overall:
+        student = D["students"].get(sid)
+        if student:
+            cls, div = str(student["class"]), str(student["division"])
+            for key in {("", ""), (cls, ""), ("", div), (cls, div)}:
+                evaluated_by_group[key] += 1
+    for name, cls, div in (
+        ("below_pass", selected_below_pass_class, selected_below_pass_division),
+        ("pass", selected_pass_class, selected_pass_division),
+        ("high_scorers", selected_high_scorer_class, selected_high_scorer_division),
+    ):
+        ctx[f"{name}_evaluated"] = evaluated_by_group[cls, div]
     att = defaultdict(lambda: [0, 0])
     for sid in sids:
         for m, (p, w) in D["att_by_student"].get(sid, {}).items():
@@ -770,10 +807,9 @@ def school_analysis(request):
     ctx["kpis"] = [
     kpi("Total Students", len(stu), "Total number of students enrolled in the school"),
 
-    kpi(
+    achievement_kpi(
         "No. of Achievements across all categories",
-        achievement_count,
-        "Total number of recorded student achievements"
+        len(selected_achievements), len(achieving_students), len(sids),
     ),
 
     kpi(
@@ -790,6 +826,10 @@ def school_analysis(request):
         "good"
     ),
     ]
+    if overall:
+        ctx["kpis"][2]["count_total"] = len(overall)
+        ctx["kpis"][2]["coverage"] = f"Of {len(overall):,} students with marks"
+        ctx["kpis"][3]["coverage"] = f"{count_with_share(passed, len(overall))} of {len(overall):,} students with marks"
 
     ctx["below_pass_students"] = below_pass_students
     ctx["show_below_pass"] = request.GET.get("show_below_pass") == "1"
@@ -810,6 +850,7 @@ def school_analysis(request):
         pass_n = passed
         charts.append(chart("c2", "Students Who Passed and Those Below the Pass Mark", f"Shows the proportion of students who scored 35% or above and those who scored below 35%.",
                             donut(["Pass", "Below pass"], [pass_n, len(overall) - pass_n], ["#2da87a", "#dc2626"])))
+        charts[-1]["countTotals"] = [[len(overall)] * 2]
         by_exam = defaultdict(list)
         for r in marked:
             by_exam[r["exam_id"]].append(r["pct"])
@@ -822,6 +863,7 @@ def school_analysis(request):
     if att:
          months, vals = ds.attendance_series(att)
          charts.append(chart("c4", "Monthly Student Attendance", "See the percentage of students attending school each month and identify changes in attendance.", line([m.title() for m in months], [("Attendance %", vals)], "Attendance %")))
+         ctx["attendance_note_context"] = (sids, att)
 
 
     # ==========================================
@@ -830,10 +872,9 @@ def school_analysis(request):
 
     achievement_counts = defaultdict(int)
 
-    for achievement in D["achievements"]:
-        if achievement["student_id"] in sids:
-            category = str(achievement.get("type") or "Unspecified").strip()
-            achievement_counts[category] += 1
+    for achievement in selected_achievements:
+        category = str(achievement.get("type") or "Unspecified").strip()
+        achievement_counts[category] += 1
 
     if achievement_counts:
 
@@ -863,6 +904,8 @@ def school_analysis(request):
                 y_title="Count"
             )
         ))
+        charts[-1]["countTotals"] = [[len(selected_achievements)] * len(achievement_values)]
+        charts[-1]["countTooltip"] = {"title": "Category", "value": "Value"}
 
 
     # ==========================================
@@ -912,6 +955,7 @@ def school_analysis(request):
 
     ctx["charts"] = charts
     ctx["enable_pass_rate_drilldown"] = True
+    ctx["school_history_source"] = (sids, marked, overall, selected_achievements)
     return finish(request, "School Analysis", "principal/school_analysis.html", ctx, D, F)
 
 
@@ -921,9 +965,9 @@ def school_insights(overall):
         below = sum(1 for v in overall.values() if v < PASS)
         high = sum(1 for v in overall.values() if v >= HIGH)
         if high or below:
-            out.append(("High scorers", f"{high} of {len(overall)} students average {HIGH}% or more."))
+            out.append(("High scorers", f"{count_with_share(high, len(overall))} of {len(overall)} students average {HIGH}% or more."))
         if below:
-            out.append(("Below pass", f"{below} students average below {PASS}%."))
+            out.append(("Below pass", f"{count_with_share(below, len(overall))} students average below {PASS}%."))
     return out
 
 
@@ -1316,6 +1360,9 @@ def subject_strength(request):
             )
         )
 
+    subject_5yr_points, subject_5yr_window = _build_5yr_subject_summary(
+        D, F, school_id=ctx.get("school_id")
+    )
 
     ctx.update(
         kpis=kpis,
@@ -1324,8 +1371,15 @@ def subject_strength(request):
         table_bw=table_bw,
         subject_strip_data=subject_strip_data if not ctx["empty"] else {},
         strip_subjects=subjects if not ctx["empty"] else [],
-        selected_strip_subject=selected_strip_subject
+        selected_strip_subject=selected_strip_subject,
+        selected_class=F.cls,
+        subject_5yr_points=subject_5yr_points,
+        subject_5yr_window=subject_5yr_window,
     )
+    
+    
+    ctx["subject_history_source"] = recs
+    ctx["subject_history_source"] = recs
 
     return finish(
         request,
@@ -1354,6 +1408,8 @@ def division_ranking(request):
     ctx["empty"] = empty_reason(F, recs, D)
 
     rows, charts, kpis = [], [], []
+    ai_summary_points = []
+    ai_five_year_window = []
 
     if not ctx["empty"]:
 
@@ -1376,30 +1432,11 @@ def division_ranking(request):
 
         # DIVISION-WISE CALCULATIONS
         for d, vals in per.items():
-
-            # Average marks
             average = ds.avg(vals)
-
-            # Total students
             total_students = len(vals)
-
-            # Students scoring 75% and above
-            high = sum(
-                1 for v in vals
-                if v >= HIGH
-            )
-
-            # Students scoring below 35%
-            low = sum(
-                1 for v in vals
-                if v < PASS
-            )
-
-            # Students scoring 35% to below 75%
-            middle = sum(
-                1 for v in vals
-                if PASS <= v < HIGH
-            )
+            high = sum(1 for v in vals if v >= HIGH)
+            low = sum(1 for v in vals if v < PASS)
+            middle = sum(1 for v in vals if PASS <= v < HIGH)
 
             rows.append({
                 "d": d,
@@ -1462,20 +1499,17 @@ def division_ranking(request):
                 f"Division with the highest average marks {rows[0]['avg']}% Average",
                 "good"
             ),
-
             kpi(
                 "Students Scoring " + str(HIGH) + "% or above",
                 sum(r["high"] for r in rows),
                 "Number of students who scored at least 75%"
             ),
-
             kpi(
                 f"Students Below {PASS}%",
                 sum(r["low"] for r in rows),
                 "Number of students who scored below 35%",
                 "bad"
             ),
-
             kpi(
                 "Students Included in Ranking",
                 sum(r["n"] for r in rows),
@@ -1483,11 +1517,53 @@ def division_ranking(request):
             )
         ]
 
+        # AI SUMMARIZER DATA (Same View, No Extra URL/Page)
+        division_marks = [
+            {
+                "division": r["d"],
+                "rank": r["rank"],
+                "avg": r["avg"],
+                "n": r["n"],
+                "high": r["high"],
+                "low": r["low"],
+            }
+            for r in rows
+        ]
+
+        school_id = (
+            request.session.get("school_id")
+            or AcademicYear.objects.filter(id=F.year)
+            .values_list("school_id", flat=True)
+            .first()
+            or 1
+        )
+
+        ai_context = _collect_division_context(
+            school_id=int(school_id),
+            class_name=str(F.cls),
+            selected_year_param=F.year,
+            division_marks=division_marks,
+            stream=str(getattr(F, "stream", "") or ""),
+        )
+        ai_five_year_window = ai_context["evaluated_5_year_window"]
+        ai_summary_points = _generate_gemini_points(ai_context)
+
+    if rows:
+        total = sum(r["n"] for r in rows)
+        ctx["ranking_evaluated"] = total
+        kpis[3]["count_total"] = total
+        for card in kpis[1:3]:
+            card["count_total"] = total
+            card["coverage"] = f"Of {total:,} students included in ranking"
+
     ctx.update(
         rows=rows,
         charts=charts,
-        kpis=kpis
+        kpis=kpis,
+        ai_summary_points=ai_summary_points,
+        ai_five_year_window=ai_five_year_window,
     )
+    ctx["division_history_source"] = recs
 
     return finish(
         request,
@@ -1524,11 +1600,18 @@ def examination_analysis(request):
         charts.append(chart("c2", "Trend Across Divisions", "Compare the average marks of each division across examinations to see how their performance changes.", line([e["name"] for e in ex], [(f"Division {d}", [ds.avg(dv[d].get(e["id"], [])) for e in ex]) for d in divs])))
         for e in ex:
             vals = by_exam[e["id"]]
-            rows.append({"exam": e["name"], "n": len(vals), "avg": ds.avg(vals), "pass": round(sum(v >= PASS for v in vals) * 100 / len(vals), 1),
+            passing_marks = sum(v >= PASS for v in vals)
+            rows.append({"exam": e["name"], "n": len(vals), "avg": ds.avg(vals),
+                         "passing_marks": passing_marks, "pass": round(passing_marks * 100 / len(vals), 1),
                          "high": max(vals), "low": min(vals)})
         best = max(rows, key=lambda r: r["avg"])
+        ctx["exam_note_context"] = (all_recs, [exam["id"] for exam in ex])
         kpis = [kpi("Total Examinations", len(rows), "Number of examinations conducted during the selected academic year"), kpi("Best-Performing Examination", best["exam"], f"Examination with the highest average marks {best['avg']}% Average", "good"),
                 kpi("Overall Average Marks", f"{rows[-1]['avg']}%", f"Average marks scored across the examinations till {rows[-1]["exam"]}"), kpi("Student Pass Percentage", f"{rows[-1]['pass']}%", f"Percentage of students who scored {PASS}% or above")]
+        latest = rows[-1]
+        kpis[-1]["coverage"] = (
+            f'{latest["passing_marks"]} ({latest["pass"]}%) of {latest["n"]:,} marks counted'
+        )
     ctx.update(rows=rows, charts=charts, kpis=kpis)
     return finish(request, "Examination Analysis", "principal/examination_analysis.html", ctx, D, F)
 
@@ -1632,6 +1715,15 @@ def remedial_support(request):
             students_needing_support = len(support_students)
 
             # --------------------------------
+            # Each remedial rate uses unique evaluated students in the same scope.
+            evaluated_by_division = defaultdict(set)
+            evaluated_by_subject = defaultdict(set)
+            for record in recs:
+                sid = record["student_id"]
+                division = D["students"][sid]["division"] or "Unassigned"
+                evaluated_by_division[division].add(sid)
+                evaluated_by_subject[record["subject"]].add(sid)
+
             # KPI 2: Division needing most support
             # --------------------------------
             division_students = defaultdict(set)
@@ -1657,8 +1749,16 @@ def remedial_support(request):
                     f"Division {d}" for d in top_divisions
                 )
 
+                denominators = {len(evaluated_by_division[division]) for division in top_divisions}
+                if len(denominators) == 1:
+                    support_count = count_with_share(max_support, next(iter(denominators)))
+                else:
+                    support_count = ", ".join(
+                        f"Division {division} {count_with_share(max_support, len(evaluated_by_division[division]))}"
+                        for division in top_divisions
+                    )
                 division_sub = (
-                    f"{max_support} students needing support "
+                    f"{support_count} students needing support "
                     f"in Class {F.cls}"
                 )
 
@@ -1693,8 +1793,16 @@ def remedial_support(request):
 
                 subject_value = " / ".join(top_subjects)
 
+                denominators = {len(evaluated_by_subject[subject]) for subject in top_subjects}
+                if len(denominators) == 1:
+                    support_count = count_with_share(max_subject_students, next(iter(denominators)))
+                else:
+                    support_count = ", ".join(
+                        f"{subject} {count_with_share(max_subject_students, len(evaluated_by_subject[subject]))}"
+                        for subject in top_subjects
+                    )
                 subject_sub = (
-                    f"{max_subject_students} students requiring support "
+                    f"{support_count} students requiring support "
                     f"in Class {F.cls}"
                 )
 
@@ -1758,12 +1866,36 @@ def remedial_support(request):
                         )
                     )
                 )
+                charts[-1]["countTotals"] = [[len(evaluated_by_subject[subject]) for subject in top]]
+
+    if kpis:
+        evaluated = len({r["student_id"] for r in recs})
+        if evaluated:
+            kpis[0]["count_total"] = evaluated
+            kpis[0]["coverage"] = f"Of {evaluated:,} students with marks"
+        ctx["remedial_history_source"] = (recs, evaluated, students_needing_support, build_remedial_rows)
+        ctx["remedial_history_source"] = (recs, evaluated, students_needing_support, build_remedial_rows)
+    
+    remedial_ai_points, remedial_ai_window = (
+        _build_remedial_ai_summary(
+            D,
+            F,
+            rows,
+            build_remedial_rows,
+            school_id=getattr(request.principal, "school_id", None),
+        )
+        if F.cls
+        else ([], "Past Academic Years")
+    )
 
     ctx.update(
         rows=rows[:200],
         total_rows=len(rows),
         kpis=kpis,
-        charts=charts
+        charts=charts,
+        selected_class=F.cls,
+        remedial_ai_points=remedial_ai_points,
+        remedial_ai_window=remedial_ai_window,
     )
 
     return finish(
@@ -1781,56 +1913,19 @@ def remedial_support(request):
 
 @login_required
 def student_achievements(request):
-    from app.models import StudentAchievement  # or import at top of file
-
     D, F, ctx = _base(request, require_class=True)
 
     ids = {
-        s["id"]
-        for s in ds.students_in(
-            D,
-            F.cls,
-            F.div,
-            F.stream
-        )
+        student["id"]
+        for student in ds.students_in(D, cls=F.cls, div=F.div, stream=F.stream)
     }
-
     if F.student:
         ids &= {F.student}
 
-    school_id = (
-        D.get("school_id")
-        or (D["school"].id if D.get("school") else None)
-        or User.objects.filter(id=request.session.get("user_id"))
-        .values_list("school_id", flat=True)
-        .first()
-    )
-    year_id = getattr(F, "year", None) or request.GET.get("year") or request.session.get("academic_year_id")
-
-    qs = StudentAchievement.objects.filter(
-        school_id=school_id,
-        academic_year_id=year_id,
-        student_id__in=ids,
-    ).values(
-        "id",
-        "student_id",
-        "title",
-        "type",
-        "description",
-        "date",
-    )
-
     all_items = [
-        {
-            "id": row["id"],
-            "student_id": row["student_id"],
-            "title": row["title"],
-            "type": row["type"],
-            "description": row["description"],
-            "level": None,  # column not in public.student_achievement; renders as "—" below
-            "date": row["date"],
-        }
-        for row in qs
+        {**achievement, "type": achievement.get("recorded_type", achievement["type"])}
+        for achievement in D["achievements"]
+        if achievement["student_id"] in ids
     ]
 
     # Available achievement categories
@@ -1847,6 +1942,9 @@ def student_achievements(request):
     selected_category = request.GET.get(
         "achievement_category", ""
     ).strip()
+
+    if selected_category not in achievement_categories:
+        selected_category = ""
 
     # Filter achievements by selected category
     items = [
@@ -1865,10 +1963,16 @@ def student_achievements(request):
         if not items else ""
     )
 
-    kpis, charts, rows = [], [], []
+    achieving_students = {item["student_id"] for item in items}
+    achievement_records = len(items)
+    total_kpi = achievement_kpi(
+        "Total Student Achievements",
+        achievement_records, len(achieving_students), len(ids), class_name=F.cls,
+    )
+    kpis, charts, rows = ([total_kpi] if ids else []), [], []
 
     if items:
-        types = defaultdict(int)
+        students_by_category = defaultdict(set)
         by_div = defaultdict(int)
 
         for a in items:
@@ -1876,7 +1980,7 @@ def student_achievements(request):
             category = str(a.get("type") or "").strip()
 
             if category:
-                types[category] += 1
+                students_by_category[category].add(a["student_id"])
 
             # Count achievements division-wise
             student = D["students"].get(a["student_id"])
@@ -1887,11 +1991,6 @@ def student_achievements(request):
                 ).strip() or "Unassigned"
 
                 by_div[division] += 1
-
-        # --------------------------------
-        # KPI 1: Class-wise achievements
-        # --------------------------------
-        class_achievements = len(items)
 
         # --------------------------------
         # KPI 2: Division with most achievements
@@ -1913,7 +2012,7 @@ def student_achievements(request):
             )
 
             division_sub = (
-                f"{max_count} achievement records · Class {F.cls}"
+                f"{count_with_share(max_count, achievement_records)} achievement records · Class {F.cls}"
             )
         else:
             division_value = "—"
@@ -1923,7 +2022,7 @@ def student_achievements(request):
         # KPI 3: Achievement categories
         # --------------------------------
         category_names = sorted(
-            types.keys(),
+            students_by_category,
             key=str.casefold
         )
 
@@ -1941,16 +2040,12 @@ def student_achievements(request):
         # Final three KPIs
         # --------------------------------
         kpis = [
-            kpi(
-                "Total Student Achievements",
-                class_achievements,
-                f"Number of achievement records in Class {F.cls}"
-            ),
+            total_kpi,
 
             kpi(
                 "Divisions with Most Achievements",
                 division_value,
-                "Divisions with the highest number of recorded achievements"
+                f"Divisions with the highest number of recorded achievements: {division_sub}"
             ),
 
             category_kpi
@@ -1959,19 +2054,20 @@ def student_achievements(request):
         # --------------------------------
         # Charts
         # --------------------------------
-        if types:
+        if students_by_category:
             charts.append(
                 chart(
                     "c1",
                     "Student Achievements by Category",
-                    "Shows how achievements are distributed across Academic, Cultural, Sports and Technology categories.",
+                    "Shows students with achievements in each category as a share of eligible students. A student can appear in more than one category.",
                     donut(
-                        list(types),
-                        list(types.values()),
-                        PALETTE[:len(types)] * 3
+                        list(students_by_category),
+                        [len(students) for students in students_by_category.values()],
+                        PALETTE[:len(students_by_category)] * 3
                     )
                 )
             )
+            charts[-1]["countTotals"] = [[len(ids)] * len(students_by_category)]
 
         if by_div:
             labels = sorted(
@@ -1985,7 +2081,7 @@ def student_achievements(request):
                     "Achievements Across Divisions",
                     "Compare the number of recorded achievements in each division of the selected class.",
                     bar(
-                        [f"{F.cls}-{d}" for d in labels],
+                        labels,
                         [
                             (
                                 "Achievements",
@@ -1997,6 +2093,8 @@ def student_achievements(request):
                     )
                 )
             )
+            charts[-1]["countTotals"] = [[achievement_records] * len(labels)]
+            charts[-1]["countTooltip"] = {"title": "Division", "value": "Achievements"}
 
         # --------------------------------
         # Achievement table
@@ -2027,6 +2125,7 @@ def student_achievements(request):
         charts=charts,
         rows=rows
     )
+    ctx["achievement_history_source"] = (ids, items)
 
     return finish(
         request,
@@ -2693,6 +2792,9 @@ def student_analysis(request):
                         scholastic_improved_count=improved_count,
                         scholastic_total_subjects=len(growth_subjects),
                         scholastic_remedial_sessions=remedial_sessions,
+                        scholastic_evaluated_subjects=sum(
+                            item["percentage"] is not None for item in subject_averages
+                        ),
                         scholastic_remedial_sub=remedial_sub,
                         scholastic_remedial_subjects=below_pass_subjects,
                         scholastic_insights=scholastic_insights,
@@ -2734,3 +2836,376 @@ def get_context_data(self, **kwargs):
     context = super().get_context_data(**kwargs)
     print("=== CURRENT SESSION ===", dict(self.request.session))
     return context
+
+from app.models import AcademicYear, Subject
+
+
+def _build_5yr_subject_summary(D, F, school_id=None):
+    """
+    Aggregates the past academic years with marks (up to 5) for Class `F.cls`
+    (respecting `F.stype` if selected) using cached `ds.load_year(..., marks_only=True)`
+    datasets and the `Subject` -> `Teacher` model.
+    """
+    from collections import defaultdict
+    from django.db.models import Q
+
+    target_cls = str(F.cls or "").strip()
+    if not target_cls:
+        return [], "Past Academic Years"
+
+    if not school_id and F.year:
+        school_id = (
+            AcademicYear.objects.filter(id=F.year)
+            .values_list("school_id", flat=True)
+            .first()
+        )
+    if not school_id:
+        return [], "Past Academic Years"
+
+    recent_years = list(
+        AcademicYear.objects.filter(school_id=school_id)
+        .order_by("-start_date")[:5]
+    )
+    recent_years.reverse()
+
+    if not recent_years:
+        return [], "Past Academic Years"
+
+    year_ids = [y.id for y in recent_years]
+    year_names = {y.id: y.name for y in recent_years}
+
+    yr_subj_teachers = defaultdict(set)
+    subj_qs = (
+        Subject.objects.filter(
+            Q(academic_year_id__in=year_ids)
+            | Q(academic_year__isnull=True, division__academic_year_id__in=year_ids),
+            school_id=school_id,
+        )
+        .select_related("class_ref", "division", "subject_master", "teacher")
+    )
+    for sub in subj_qs:
+        if not sub.teacher or not sub.subject_master:
+            continue
+        y_id = sub.academic_year_id or (sub.division.academic_year_id if sub.division else None)
+        if y_id not in year_names:
+            continue
+        norm = ds.normalize_class_and_stream(
+            sub.class_ref.name if sub.class_ref else "",
+            sub.division.name if sub.division else "",
+        )
+        if norm["grade"] != target_cls:
+            continue
+        if F.stype and (sub.subject_master.subject_type or "").strip() != F.stype:
+            continue
+        t_name = sub.teacher.name.strip()
+        sec = norm["section"]
+        label = f"{t_name} (Div {sec})" if sec else t_name
+        yr_subj_teachers[(y_id, sub.subject_master.name)].add(label)
+
+    yr_subj_marks = defaultdict(list)
+    subj_all_marks = defaultdict(list)
+    active_year_ids = []
+
+    for y in recent_years:
+        year_data = (
+            D if str(y.id) == str(F.year)
+            else ds.load_year(y.id, school_id=school_id, marks_only=True)
+        )
+        students_map = year_data.get("students") or {}
+        class_sids = {
+            sid for sid, st in students_map.items()
+            if str(st.get("class", "")).strip() == target_cls
+        }
+        if not class_sids:
+            continue
+
+        year_had_marks = False
+        for r in year_data.get("records") or []:
+            if r.get("pct") is None or r.get("student_id") not in class_sids:
+                continue
+            if F.stype and str(r.get("type") or "").strip() != F.stype:
+                continue
+            subj_name = str(r.get("subject") or "").strip()
+            if not subj_name:
+                continue
+            pct = float(r["pct"])
+            yr_subj_marks[(y.id, subj_name)].append(pct)
+            subj_all_marks[subj_name].append(pct)
+            year_had_marks = True
+
+        if year_had_marks:
+            active_year_ids.append(y.id)
+
+    if not active_year_ids or not subj_all_marks:
+        return [], "Past Academic Years"
+
+    yr_count = len(active_year_ids)
+    window_label = (
+        f"{year_names[active_year_ids[0]]} – {year_names[active_year_ids[-1]]}"
+        if yr_count > 1
+        else year_names[active_year_ids[0]]
+    )
+
+    def _fmt_teachers(y_id, subj_name):
+        names = sorted(yr_subj_teachers.get((y_id, subj_name), []))
+        return ", ".join(names)
+
+    overall_avgs = {
+        s: round(sum(vals) / len(vals), 1)
+        for s, vals in subj_all_marks.items()
+        if vals
+    }
+    yr_subj_avgs = {
+        (y_id, s): round(sum(vals) / len(vals), 1)
+        for (y_id, s), vals in yr_subj_marks.items()
+        if vals
+    }
+
+    best_subj = max(overall_avgs, key=overall_avgs.get)
+    worst_subj = min(overall_avgs, key=overall_avgs.get)
+
+    
+
+    all_subjects = sorted(overall_avgs.keys())
+    growth_rows = []
+    for s in all_subjects:
+        s_years = [y_id for y_id in active_year_ids if (y_id, s) in yr_subj_avgs]
+        if len(s_years) >= 2:
+            y_start, y_end = s_years[0], s_years[-1]
+            v_start, v_end = yr_subj_avgs[(y_start, s)], yr_subj_avgs[(y_end, s)]
+            diff = round(v_end - v_start, 1)
+            sign = "+" if diff > 0 else ""
+            arrow = "▲" if diff > 0 else ("▼" if diff < 0 else "▬")
+            trend = "up" if diff > 0 else ("down" if diff < 0 else "flat")
+            growth_rows.append({
+                "subject": s,
+                "range_text": f"{v_start}% → {v_end}%",
+                "delta": f"{arrow} {sign}{diff}%",
+                "trend": trend,
+            })
+        elif len(s_years) == 1:
+            y_only = s_years[0]
+            yr_short = f"'{str(year_names[y_only])[2:4]}"
+            growth_rows.append({
+                "subject": s,
+                "range_text": f"{yr_subj_avgs[(y_only, s)]}% ({yr_short})",
+                "delta": "—",
+                "trend": "flat",
+            })
+
+    start_yr_short = f"'{str(year_names[active_year_ids[0]])[2:4]}"
+    end_yr_short = f"'{str(year_names[active_year_ids[-1]])[2:4]}"
+    range_col_label = (
+        f"{start_yr_short} → {end_yr_short}"
+        if len(active_year_ids) > 1
+        else start_yr_short
+    )
+
+    points = [
+        {
+            "tag": f"Highest-Performing Subject ({window_label})",
+            "tone": "good",
+            "bullets": [
+                f"<strong>{best_subj}</strong> led Class {target_cls} with a {yr_count}-year average of <strong>{overall_avgs[best_subj]}%</strong>.",
+            ],
+        },
+        {
+            "tag": f"Lowest-Performing Subject ({window_label})",
+            "tone": "warn",
+            "bullets": [
+                f"<strong>{worst_subj}</strong> had the lowest {yr_count}-year average at <strong>{overall_avgs[worst_subj]}%</strong>.",
+            ],
+        },
+        {
+            "tag": f"{yr_count}-Year Growth Across All Subjects",
+            "tone": "info",
+            "growth_table": {
+                "range_header": range_col_label,
+                "rows": growth_rows,
+            },
+        },
+    ]
+
+    return points, window_label
+
+def _build_remedial_ai_summary(D, F, current_rows, build_remedial_rows, school_id=None):
+    """
+    Dynamically evaluates up to the past 5 available academic years (up to F.year)
+    for Class `F.cls`:
+      1. Current batch remedial academic performance & subjects
+      2. Previously under-remedial subjects & how they performed
+      3. Year-by-year subject breakdown with assigned teachers (omitted if unassigned)
+    """
+    from collections import defaultdict
+    from django.db.models import Q
+
+    target_cls = str(F.cls or "").strip()
+    if not target_cls:
+        return [], "Past Academic Years"
+
+    if not school_id and F.year:
+        school_id = (
+            AcademicYear.objects.filter(id=F.year)
+            .values_list("school_id", flat=True)
+            .first()
+        )
+    if not school_id:
+        return [], "Past Academic Years"
+
+    years_qs = AcademicYear.objects.filter(school_id=school_id).order_by("-start_date")
+    if F.year and str(F.year).isdigit():
+        sel_yr = years_qs.filter(id=int(F.year)).first()
+        if sel_yr and sel_yr.start_date:
+            years_qs = years_qs.filter(start_date__lte=sel_yr.start_date)
+
+    candidate_years = list(years_qs)
+    if not candidate_years:
+        return [], "Past Academic Years"
+
+    collected_years = []
+    year_remedial_rows = {}
+
+    for y in candidate_years:
+        if len(collected_years) >= 5:
+            break
+        y_data = (
+            D if str(y.id) == str(F.year)
+            else ds.load_year(y.id, school_id=school_id, marks_only=True)
+        )
+        y_recs = [
+            r for r in (y_data.get("records") or [])
+            if r.get("pct") is not None
+            and str((y_data.get("students") or {}).get(r["student_id"], {}).get("class", "")).strip() == target_cls
+        ]
+        if not y_recs:
+            continue
+        collected_years.append(y)
+        year_remedial_rows[y.id] = (
+            current_rows if str(y.id) == str(F.year)
+            else build_remedial_rows(y_data, y_recs)
+        )
+
+    if not collected_years:
+        return [], "Past Academic Years"
+
+    collected_years.reverse()
+    active_year_ids = [y.id for y in collected_years]
+    year_names = {y.id: y.name for y in collected_years}
+    yr_count = len(active_year_ids)
+    window_label = (
+        f"{year_names[active_year_ids[0]]} – {year_names[active_year_ids[-1]]}"
+        if yr_count > 1
+        else year_names[active_year_ids[0]]
+    )
+
+
+    current_yr_id = active_year_ids[-1]
+    current_yr_name = year_names[current_yr_id]
+
+    # 1. Current batch remedial performance
+    cur_bullets = []
+    if current_rows:
+        cur_students = {r["student_id"] for r in current_rows}
+        cur_avg = round(sum(r["avg"] for r in current_rows) / len(current_rows), 1)
+        cur_latest = round(sum(r["latest"] for r in current_rows) / len(current_rows), 1)
+        completed_n = sum(1 for r in current_rows if r["status"] == "Completed")
+        pending_n = len(current_rows) - completed_n
+
+        cur_bullets.append(
+            f"In <strong>{current_yr_name}</strong>, <strong>{len(cur_students)}</strong> student(s) "
+            f"across <strong>{len(current_rows)}</strong> subject case(s) are under remedial "
+            f"(overall avg <strong>{cur_avg}%</strong>, latest exam avg <strong>{cur_latest}%</strong>; "
+            f"<strong>{completed_n}</strong> cleared ≥{PASS}%, <strong>{pending_n}</strong> pending)."
+        )
+
+        by_sub_cur = defaultdict(list)
+        for r in current_rows:
+            by_sub_cur[r["subject"]].append(r)
+
+        for s in sorted(by_sub_cur, key=lambda k: len(by_sub_cur[k]), reverse=True):
+            items = by_sub_cur[s]
+            s_avg = round(sum(x["avg"] for x in items) / len(items), 1)
+            s_lat = round(sum(x["latest"] for x in items) / len(items), 1)
+            cur_bullets.append(
+                f"<strong>{s}:</strong> {len(items)} student{'s' if len(items) != 1 else ''}, "
+                f"overall avg <strong>{s_avg}%</strong> → latest <strong>{s_lat}%</strong>"
+            )
+    else:
+        cur_bullets.append(
+            f"In <strong>{current_yr_name}</strong>, no students in Class {target_cls} have a subject average below {PASS}%."
+        )
+
+    # 2. Previous years' remedial subjects & outcomes
+    prev_year_ids = active_year_ids[:-1]
+    prev_bullets = []
+    if prev_year_ids:
+        prev_sub_cases = defaultdict(list)
+        for y_id in prev_year_ids:
+            for r in year_remedial_rows.get(y_id, []):
+                prev_sub_cases[r["subject"]].append(r)
+
+        if prev_sub_cases:
+            all_prev_rows = [r for rows_list in prev_sub_cases.values() for r in rows_list]
+            prev_avg = round(sum(r["avg"] for r in all_prev_rows) / len(all_prev_rows), 1)
+            prev_lat = round(sum(r["latest"] for r in all_prev_rows) / len(all_prev_rows), 1)
+            prev_cleared = sum(1 for r in all_prev_rows if r["status"] == "Completed")
+            clear_rate = round(prev_cleared * 100 / len(all_prev_rows), 1)
+
+            prev_bullets.append(
+                f"Across the prior {len(prev_year_ids)} year(s), <strong>{len(all_prev_rows)}</strong> remedial case(s) "
+                f"averaged <strong>{prev_avg}%</strong> overall and reached <strong>{prev_lat}%</strong> "
+                f"in final exams (<strong>{clear_rate}%</strong> cleared ≥{PASS}%)."
+            )
+
+            for s, items in sorted(prev_sub_cases.items(), key=lambda kv: len(kv[1]), reverse=True):
+                s_avg = round(sum(x["avg"] for x in items) / len(items), 1)
+                s_lat = round(sum(x["latest"] for x in items) / len(items), 1)
+                prev_bullets.append(
+                    f"<strong>{s}:</strong> {len(items)} case{'s' if len(items) != 1 else ''}, "
+                    f"avg <strong>{s_avg}%</strong> → latest <strong>{s_lat}%</strong>"
+                )
+        else:
+            prev_bullets.append(
+                f"No remedial cases were recorded in the prior {len(prev_year_ids)} academic year(s) for Class {target_cls}."
+            )
+    else:
+        prev_bullets.append("No earlier academic year data is available before the selected year.")
+
+    # 3. Year-by-year remedial subjects & assigned teachers
+    yearly_bullets = []
+    for y_id in active_year_ids:
+        y_rows = year_remedial_rows.get(y_id, [])
+        if not y_rows:
+            yearly_bullets.append(f"<strong>{year_names[y_id]}:</strong> No remedial cases recorded.")
+            continue
+
+        by_sub = defaultdict(list)
+        for r in y_rows:
+            by_sub[r["subject"]].append(r)
+
+        entries = []
+        for s in sorted(by_sub, key=lambda k: len(by_sub[k]), reverse=True):
+            items = by_sub[s]
+            s_avg = round(sum(x["avg"] for x in items) / len(items), 1)
+            entries.append(f"{s} ({len(items)} students, avg <strong>{s_avg}%</strong>)")
+        yearly_bullets.append(f"<strong>{year_names[y_id]}:</strong> " + " · ".join(entries))
+
+    points = [
+        {
+            "tag": f"Current Batch Remedial Performance ({current_yr_name})",
+            "tone": "warn" if current_rows else "good",
+            "bullets": cur_bullets,
+        },
+        {
+            "tag": f"Previously Under Remedial ({yr_count}-Year Window)",
+            "tone": "info",
+            "bullets": prev_bullets,
+        },
+        {
+            "tag": "Year-by-Year Remedial Subjects",
+            "tone": "info",
+            "bullets": yearly_bullets,
+        },
+    ]
+
+    return points, window_label

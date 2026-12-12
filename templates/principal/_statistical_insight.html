@@ -1,0 +1,6 @@
+{% if insight %}
+    <details class="horizon-insight {{ insight_class|default:'pd-muted' }}" data-metric="{{ insight.metric }}" data-component="{{ insight.component }}">
+        <summary>{% if insight_context %}{{ insight_context }} · {% endif %}{{ insight.title }}{% if insight.status %} · <strong data-status="{{ insight.status }}">{{ insight.status }}</strong>{% endif %}</summary>
+        <p>{{ insight.text }}</p>
+    </details>
+{% endif %}

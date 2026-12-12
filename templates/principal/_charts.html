@@ -25,6 +25,11 @@
             </canvas>
         </div>
 
+        {% include "principal/_statistical_insight.html" with insight=c.insight %}
+        {% if c.id == "teacher-division-performance" %}
+            {% include "principal/_statistical_insight.html" with insight=teacher_chart_insight %}
+        {% endif %}
+
     </section>
 
     {% if c.id == "c2" and show_class_strip %}

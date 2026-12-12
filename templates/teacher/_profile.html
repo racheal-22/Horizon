@@ -64,39 +64,47 @@
 
     {% include "teacher/_profile_activity.html" %}
 
-    <section id="profile-performance-card" class="pd-card teacher-insight-card" aria-labelledby="profile-performance-heading">
-        <header class="teacher-insight-header">
-            <h2 id="profile-performance-heading">{{ performance_chart.title|default:"Subject Performance Across Divisions" }}</h2>
-            <div class="teacher-chart-filters">
-                <label>Class
-                    <select name="performance_class"{% if not classes %} disabled{% endif %}>
-                        {% for option in classes %}
-                            <option value="{{ option.pk|unlocalize }}"{% if option == selected_class %} selected{% endif %}>{{ option.name }}{% if option.stream %} ({{ option.stream }}){% endif %}</option>
-                        {% empty %}
-                            <option>No assigned classes</option>
-                        {% endfor %}
-                    </select>
-                </label>
-                <label>Subject
-                    <select name="performance_subject"{% if not subjects %} disabled{% endif %}>
-                        {% for option in subjects %}
-                            <option value="{{ option.pk|unlocalize }}"{% if option == selected_subject %} selected{% endif %}>{{ option.name }}</option>
-                        {% empty %}
-                            <option>No assigned subjects</option>
-                        {% endfor %}
-                    </select>
-                </label>
-            </div>
-        </header>
-        {% if performance_chart %}
-            <p class="pd-muted">{{ performance_chart.sub }}</p>
-            <div class="pd-chart tall">
-                <canvas id="{{ performance_chart.id }}" role="img" aria-label="{{ performance_chart.title }}"></canvas>
-            </div>
-        {% else %}
-            <p class="pd-muted">No marks are available for this selection.</p>
+    <div class="teacher-insight-row">
+        <section id="profile-performance-card" class="pd-card teacher-insight-card" aria-labelledby="profile-performance-heading">
+            <header class="teacher-insight-header">
+                <h2 id="profile-performance-heading">{{ performance_chart.title|default:"Subject Performance Across Divisions" }}</h2>
+                <div class="teacher-chart-filters">
+                    <label>Class
+                        <select name="performance_class"{% if not classes %} disabled{% endif %}>
+                            {% for option in classes %}
+                                <option value="{{ option.pk|unlocalize }}"{% if option == selected_class %} selected{% endif %}>{{ option.name }}{% if option.stream %} ({{ option.stream }}){% endif %}</option>
+                            {% empty %}
+                                <option>No assigned classes</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Subject
+                        <select name="performance_subject"{% if not subjects %} disabled{% endif %}>
+                            {% for option in subjects %}
+                                <option value="{{ option.pk|unlocalize }}"{% if option == selected_subject %} selected{% endif %}>{{ option.name }}</option>
+                            {% empty %}
+                                <option>No assigned subjects</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+            </header>
+            {% if performance_chart %}
+                <p class="pd-muted">{{ performance_chart.sub }}</p>
+                <div class="pd-chart tall">
+                    <canvas id="{{ performance_chart.id }}" role="img" aria-label="{{ performance_chart.title }}"></canvas>
+                </div>
+                {% include "principal/_statistical_insight.html" with insight=profile_insight %}
+            {% else %}
+                <p class="pd-muted">No marks are available for this selection.</p>
+            {% endif %}
+        </section>
+
+        {% if not replace_empty_homework %}
+            {% include "teacher/_profile_ai_summary.html" %}
         {% endif %}
-    </section>
+    </div>
+
     <noscript><button type="submit" class="pd-btn">Apply filters</button></noscript>
     </form>
 

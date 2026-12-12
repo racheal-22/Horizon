@@ -1,6 +1,29 @@
 from django.db import models
 from django.conf import settings
 
+class BehaviourAnalysis(models.Model):
+    school_id = models.IntegerField(db_index=True)
+    class_name = models.CharField(max_length=50)
+    division = models.CharField(max_length=20)
+    academic_year = models.CharField(max_length=20, db_index=True)
+    behaviour_description = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "behaviour_analysis"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school_id", "class_name", "division", "academic_year"],
+                name="unique_school_class_div_year_behaviour",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["school_id", "academic_year", "class_name"]),
+        ]
+
+    def __str__(self):
+        return f"School {self.school_id} | {self.class_name}-{self.division} ({self.academic_year})"
+
 
 # =========================
 # PLATFORM ADMIN / SUPER ADMIN

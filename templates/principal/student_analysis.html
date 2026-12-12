@@ -1,7 +1,7 @@
 
 {% extends "principal/base.html" %}
 
-{% load static %}
+{% load static count_display %}
 
 {% block title %}Student Analysis{% endblock %}
 
@@ -140,6 +140,7 @@
                         {{ attendance_pct|floatformat:1 }}%
                     {% endif %}
                 </strong>
+
 
             </article>
 
@@ -320,6 +321,7 @@
 
                 </div>
 
+                {% include "principal/_statistical_insight.html" with insight=student_subject_insight insight_class="pd-card-subtitle" %}
             </article>
 
             <!-- AI SUMMARY -->
@@ -384,7 +386,7 @@
 
                             <p>
                                 {{ library_data.total_books }} books issued.
-                                {{ library_data.active_books }} currently not returned.
+                                {{ library_data.active_books|count_with_share:library_data.total_books }} currently not returned.
                             </p>
 
                         {% else %}

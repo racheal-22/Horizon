@@ -1,3 +1,4 @@
+{% load count_display %}
     <!-- TOP 4 KPI CARDS -->
     <section class="sa-kpi-grid">
       <div class="sa-kpi-card kpi-blue">
@@ -8,8 +9,9 @@
 
       <div class="sa-kpi-card kpi-mint">
         <span class="sa-kpi-title">Total No. of Students</span>
-        <div class="sa-kpi-value">{{ kpis.total_students }}</div>
+        <div class="sa-kpi-value" title="{{ kpis.total_students }} students">{{ kpis.total_students }}</div>
         <span class="sa-kpi-sub">Enrolled across all schools</span>
+        {% include "principal/_statistical_insight.html" with insight=history_insights.enrolment insight_class="sa-kpi-sub" %}
       </div>
 
       <div class="sa-kpi-card kpi-lavender">
@@ -40,6 +42,9 @@
           <div class="sa-chart-wrapper">
             <canvas id="schoolAvgBarChart"></canvas>
           </div>
+          {% for insight in history_insights.marks %}
+            {% include "principal/_statistical_insight.html" with insight=insight insight_class="sa-kpi-sub" %}
+          {% endfor %}
         </div>
 
         <div class="sa-card">
@@ -96,16 +101,16 @@
                   <strong>{{ ai_summary.academics_and_remedial.lead_name }}:</strong>
                   <span>
                     Overall Avg <strong>{{ ai_summary.academics_and_remedial.lead_avg }}%</strong> &bull;
-                    Remedials: <strong>{{ ai_summary.academics_and_remedial.lead_remedial }}</strong>
-                    ({{ ai_summary.academics_and_remedial.lead_remedial_pct }}% of {{ ai_summary.academics_and_remedial.lead_evaluated }})
+                    Remedials: <strong>{{ ai_summary.academics_and_remedial.lead_remedial|count_with_share:ai_summary.academics_and_remedial.lead_evaluated }}</strong>
+                    of {{ ai_summary.academics_and_remedial.lead_evaluated }} evaluated
                   </span>
                 </div>
                 <div class="sa-ai-stat-row">
                   <strong>{{ ai_summary.academics_and_remedial.trail_name }}:</strong>
                   <span>
                     Overall Avg <strong>{{ ai_summary.academics_and_remedial.trail_avg }}%</strong> &bull;
-                    Remedials: <strong>{{ ai_summary.academics_and_remedial.trail_remedial }}</strong>
-                    ({{ ai_summary.academics_and_remedial.trail_remedial_pct }}% of {{ ai_summary.academics_and_remedial.trail_evaluated }})
+                    Remedials: <strong>{{ ai_summary.academics_and_remedial.trail_remedial|count_with_share:ai_summary.academics_and_remedial.trail_evaluated }}</strong>
+                    of {{ ai_summary.academics_and_remedial.trail_evaluated }} evaluated
                   </span>
                 </div>
               </div>
@@ -143,6 +148,9 @@
   <div class="sa-chart-canvas-wrap sa-chart-canvas-wide">
     <canvas id="schoolAchievementsClusterChart"></canvas>
   </div>
+  {% for insight in history_insights.achievements %}
+    {% include "principal/_statistical_insight.html" with insight=insight insight_class="sa-kpi-sub" %}
+  {% endfor %}
 </div>
 
     {% comment %} <!-- FULL-WIDTH DRILL-DOWN TABLE -->
@@ -177,7 +185,7 @@
                   </div>
                 </td>
                 <td>{{ row.principal_name }}</td>
-                <td>{{ row.student_count }}</td>
+                {% if kpis.total_students %}{% with students=row.student_count|count_with_share:kpis.total_students %}<td title="{{ students }} of {{ kpis.total_students }} students across the schools shown">{{ students }}</td>{% endwith %}{% else %}<td>{{ row.student_count }}</td>{% endif %}
                 <td>{{ row.staff_count }}</td>
                 <td class="text-right">
                   <a href="{% url 'superadmin:open_principal_view' row.id %}" class="sa-action-btn">

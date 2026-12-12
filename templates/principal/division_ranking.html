@@ -1,4 +1,11 @@
 {% extends "principal/base.html" %}
+{% load static %}
+{% load count_display %}
+
+{% block dashboard_styles %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'css/division_ranking.css' %}?v=2">
+{% endblock %}
 
 {% block content %}
 
@@ -10,12 +17,61 @@
 
 {% include "principal/_empty.html" %}
 
-{% include "principal/_charts.html" %}
+{% if charts %}
+<div class="pd-ranking-hero-grid">
+    <!-- Left Column: Highest-Performing Divisions Chart -->
+    <div class="pd-ranking-chart-col">
+        {% include "principal/_charts.html" %}
+    </div>
+
+    <!-- Right Column: 5-Year Behaviour & Academic Impact Summarizer -->
+    <section class="pd-card pd-ai-summary-card" aria-labelledby="ai-div-summary-title">
+        <div class="pd-ai-header">
+            <div class="pd-ai-badge-row">
+                <span class="pd-ai-sparkle">✦ Executive Behaviour &amp; Marks Insight</span>
+                {% if ai_five_year_window %}
+                    <span class="pd-ai-window-pill">
+                        {{ ai_five_year_window|first }} → {{ ai_five_year_window|last }}
+                    </span>
+                {% endif %}
+            </div>
+            <h2 id="ai-div-summary-title" class="pd-ai-title">
+                Division Behaviour &amp; Academic Impact
+            </h2>
+            <p class="pd-muted pd-ai-subtitle">
+                5-year behaviour trends &amp; cross-division marks correlation.
+            </p>
+        </div>
+
+        <div class="pd-ai-scroll-body">
+            {% if ai_summary_points %}
+                <ul class="pd-ai-points-list">
+                    {% for pt in ai_summary_points %}
+                    <li class="pd-ai-point-item {% if pt.badge == 'good' %}is-good{% elif pt.badge == 'warn' %}is-warn{% endif %}">
+                        <div class="pd-ai-point-tag">{{ pt.tag }}</div>
+                        <ul class="pd-ai-sub-bullets">
+                            {% for b in pt.bullets %}
+                                <li>{{ b|safe }}</li>
+                            {% endfor %}
+                        </ul>
+                    </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="pd-ai-empty">
+                    No behaviour or academic records available for the selected class and academic year.
+                </div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endif %}
 
 {% if rows %}
 <section class="pd-card">
 
     <h2>Division-wise Performance Ranking</h2>
+    {% include "principal/_statistical_insight.html" with insight=division_table_insight %}
 
     <p class="pd-muted pd-table-description">
         Displays the ranking of each division based on average marks,
@@ -47,10 +103,10 @@
                     <td>{{ r.rank }}</td>
                     <td>{{ r.d }}</td>
                     <td>{{ r.avg }}</td>
-                    <td>{{ r.n }}</td>
-                    <td>{{ r.high }}</td>
-                    <td>{{ r.middle }}</td>
-                    <td>{{ r.low }}</td>
+                    <td>{{ r.n|count_with_share:ranking_evaluated }}</td>
+                    <td>{{ r.high|count_with_share:r.n }}</td>
+                    <td>{{ r.middle|count_with_share:r.n }}</td>
+                    <td>{{ r.low|count_with_share:r.n }}</td>
 
                     {% for c in r.cells %}
                         <td>

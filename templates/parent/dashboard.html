@@ -2,6 +2,10 @@
 
 {% load static %}
 
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/interpretations.css' %}">
+{% endblock %}
+
 {% block title %}
 Parent Dashboard
 {% endblock %}
@@ -86,6 +90,8 @@ Parent Dashboard
                 </div>
 
             </div>
+
+
 
             {% comment %}
             <section class="glass-card p-3 mb-3" aria-labelledby="parent-chat-title">
@@ -185,6 +191,7 @@ Parent Dashboard
                                     style="width:{{ days_present }}%;">
                                 </div>
                             </div>
+                            {% include "principal/_statistical_insight.html" with insight=child_attendance_insight insight_class="text-muted" %}
                         </div>
 
                     </div>
@@ -215,6 +222,21 @@ Parent Dashboard
 
             <!-- TAB CONTENT — rendered by parent.js -->
             <div id="tab-content" class="tab-fade-in"></div>
+            {% if learning_insights.subject %}
+                <template id="parent-subject-insights">
+                    {% include "principal/_statistical_insight.html" with insight=learning_insights.subject insight_class="text-muted mx-3 mb-2" %}
+                </template>
+            {% endif %}
+            {% if learning_insights.growth %}
+                <template id="parent-growth-insights">
+                    {% include "principal/_statistical_insight.html" with insight=learning_insights.growth insight_class="text-muted mx-3 mb-2" %}
+                </template>
+            {% endif %}
+            {% for template_id, insight in child_exam_insights %}
+                <template id="{{ template_id }}">
+                    {% include "principal/_statistical_insight.html" with insight=insight insight_class="text-muted" %}
+                </template>
+            {% endfor %}
 
             {% endif %}
 
@@ -258,6 +280,7 @@ Parent Dashboard
         </div>
 </div>
 
+{{ achievements|json_script:"parent-achievement-data" }}
 <script>
    window.dashboardData = {
         child: {
@@ -270,7 +293,7 @@ Parent Dashboard
         division:           "{{ division|escapejs }}",
         roll_number:        "{{ roll_number|escapejs }}",
 
-        achievements:       {{ achievements_json|safe|default:"[]" }},
+        achievements:       JSON.parse(document.getElementById("parent-achievement-data").textContent),
         subject_wise_marks: {{ subject_wise_marks_json|safe|default:"[]" }},
 
         subject_performance_analytics:
@@ -366,7 +389,8 @@ Parent Dashboard
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="{% static 'js/parent.js' %}"></script>
+<script src="{% static 'js/count-display.js' %}"></script>
+<script src="{% static 'js/parent.js' %}?v=3"></script>
 {% if guidance_url %}<script src="{% static 'js/parent-guidance.js' %}" defer></script>{% endif %}
 {% comment %}
 {% if enrollment %}<script src="{% static 'js/parent-chat.js' %}" defer></script>{% endif %}
